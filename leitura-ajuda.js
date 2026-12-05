@@ -66,16 +66,30 @@ function rdVerbBridges(text, notesW) {
   return out.slice(0, 3);
 }
 /* Linha do painel que explica as cores da frase escolhida. */
-function rdBridgeNotes(i) {
-  if (i < 0 || readingState().bridges === false || !reading.book) return [];
+/* Pontes da frase i já cruzadas com a dica (rdMergeBridgeAndTip): merged = a dica já explica esta ponte. */
+function rdBridgeParts(i, tip = "") {
+  if (i < 0 || readingState().bridges === false || !reading.book) return {words: [], list: []};
   const {words} = sentenceTokens(reading.order[i].text);
-  // Passar o mouse numa nota acende o par no texto e apaga um pouco o resto da frase (CSS, pelo data-vb).
-  return rdVerbBridges(reading.order[i].text, reading.book.notes && reading.book.notes.w).map((b, n) => h("p", {class: "rd-bridge-note", dataset: {vb: String(n + 1)}},
-    h("b", {class: "vb-" + (n + 1), lang: "de", text: words[b.a]}), " … ",
-    ...(b.m || []).flatMap(j => [h("b", {class: "vb-" + (n + 1), lang: "de", text: words[j]}), " … "]),
-    h("b", {class: "vb-" + (n + 1), lang: "de", text: (b.c != null ? words[b.c] + " " : "") + words[b.b]}), ": " + RD_BRIDGE_TIP[b.kind] + "."));
+  const bridges = rdVerbBridges(reading.order[i].text, reading.book.notes && reading.book.notes.w);
+  return {words, list: typeof rdMergeBridgeAndTip === "function" ? rdMergeBridgeAndTip(bridges, words, tip) : bridges.map((b, n) => ({...b, n: n + 1, merged: false}))};
 }
-const RD_BRIDGE_TIP = {neben: "a conjunção manda o verbo para o fim", klammer: "o verbo se divide: a 2ª parte fecha a frase", trennbar: "verbo separável: o prefixo vai para o fim"};
+function rdBridgeLabel(b, words) {
+  return [h("b", {class: "vb-" + b.n, lang: "de", text: words[b.a]}), " … ",
+    ...(b.m || []).flatMap(j => [h("b", {class: "vb-" + b.n, lang: "de", text: words[j]}), " … "]),
+    h("b", {class: "vb-" + b.n, lang: "de", text: (b.c != null ? words[b.c] + " " : "") + words[b.b]})];
+}
+/* Linha do painel que explica as cores da frase escolhida. Com tip, a ponte que a dica já explica fica de fora
+   (ela vira só a etiqueta colorida no alto da dica, rdBridgePills). */
+function rdBridgeNotes(i, tip = "") {
+  const {words, list} = rdBridgeParts(i, tip);
+  // Passar o mouse numa nota acende o par no texto e apaga um pouco o resto da frase (CSS, pelo data-vb).
+  return list.filter(b => !b.merged).map(b => h("p", {class: "rd-bridge-note", dataset: {vb: String(b.n)}}, ...rdBridgeLabel(b, words), ": " + RD_BRIDGE_TIP[b.kind] + "."));
+}
+function rdBridgePills(i, tip = "") {
+  const {words, list} = rdBridgeParts(i, tip), pills = list.filter(b => b.merged);
+  return pills.length ? h("p", {class: "rd-bridge-pills"}, ...pills.map(b => h("span", {class: "rd-bridge-pill vb-" + b.n, dataset: {vb: String(b.n)}, title: RD_BRIDGE_TIP[b.kind]}, ...rdBridgeLabel(b, words)))) : null;
+}
+const RD_BRIDGE_TIP = {neben: "a conjunção manda o verbo para o fim", klammer: "a 2ª parte do verbo fecha a oração", trennbar: "verbo separável — o prefixo vai para o fim"};
 /* Na frase escolhida: as duas partes ganham a mesma cor e um arco que se desenha da 1ª até a 2ª; a 2ª dá um “pouso” leve
    quando o arco chega. Em linhas diferentes, a parte de baixo ganha um sublinhado que se desenha na cor da ponte (o olho
    aprende a saltar até o fim da oração). Particípios a mais com o mesmo auxiliar (b.m) e o bloco final da subordinada (b.c) ganham a mesma cor. */
@@ -116,8 +130,8 @@ function rdDrawBridges(i, animate = true) {
     const ra = A.getClientRects()[0], rb = B.getClientRects()[0];
     if (!ra || !rb) return;
     if (Math.abs(ra.top - rb.top) <= 4) {
-      // Mesma linha: arco alto o bastante para não raspar nos tremas e maiúsculas do meio.
-      const w = rb.left + rb.width / 2 - (ra.left + ra.width / 2), lift = Math.min(11, 4.5 + w * .025), y = lift + 3;
+      // Mesma linha: arco baixo, dentro do vão da entrelinha (Leitura V2: com o teto de 11 px ele riscava a linha de cima).
+      const w = rb.left + rb.width / 2 - (ra.left + ra.width / 2), lift = Math.min(8.5, 4 + w * .018), y = lift + 3;
       arc(A, ra.width / 2 - 2, w, lift, "M2 " + y.toFixed(1) + " C2 " + (y - lift).toFixed(1) + " " + (w + 2).toFixed(1) + " " + (y - lift).toFixed(1) + " " + (w + 2).toFixed(1) + " " + y.toFixed(1), k);
       return;
     }
@@ -131,6 +145,8 @@ window.addEventListener("resize", () => { if (reading.book && reading.sel >= 0 &
 // ---------- Gênero e palavras novas no texto ----------
 function rdDecorateText(text) {
   const st = readingState(), notesW = reading.book.notes && reading.book.notes.w;
+  // Palavras que você guardou: sublinhado âmbar fino em toda ocorrência (leitura-assinatura.js).
+  if (typeof rdMarkSaved === "function") rdMarkSaved(text);
   if (!st.gender && !st.newWords) return;
   const known = st.newWords && typeof rdKnownForms === "function" ? rdKnownForms().mine : null, names = known ? rdNames(reading.book) : null;
   for (const w of text.querySelectorAll(".rd-p .rd-s .rd-w")) {
@@ -166,6 +182,8 @@ function rdClosingNode() {
   return h("section", {class: "rd-close", lang: "pt-BR"},
     h("p", {class: "label", text: "Fim do capítulo " + (reading.ch + 1)}),
     h("p", {class: "rd-close-stats"}, h("b", {text: min + " min"}), " de leitura hoje", saved ? ", " : "", saved ? h("b", {text: String(saved)}) : null, saved ? (saved === 1 ? " palavra guardada neste capítulo" : " palavras guardadas neste capítulo") : ""),
+    // O que esta leitura rendeu (frases direto no alemão, palavras que ficaram familiares).
+    typeof rdRecapData === "function" ? rdRecapNode(rdRecapData(reading.session)) : null,
     summary ? h("details", {class: "rd-close-summary"}, h("summary", null, "Conferir o que aconteceu (resumo)"), h("p", {text: summary})) : null,
     last ? h("p", {class: "rd-close-next", text: "Você chegou ao fim do livro."})
       : h("p", {class: "rd-close-next"}, "Próximo: ", h("b", {lang: "de", text: book.chapters[reading.ch + 1].title})),

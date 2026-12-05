@@ -3197,15 +3197,16 @@ body:not(.focus):not(.reading-focus) :is(main, .footer) { max-width: 1200px; }
 #view-reading #rdText { isolation: isolate; }
 #view-reading .rd-s { transition: background-color var(--t-card) var(--ease), box-shadow var(--t-card) var(--ease); }
 @media (hover: hover) { #view-reading .rd-s:not(.on):hover { background: var(--rd-hover); } }
-#view-reading .rd-s.on { background: var(--rd-sel); box-shadow: inset 0 0 0 1px var(--rd-sel-edge); border-radius: 6px; }
+#view-reading .rd-s.on { background: var(--rd-sel); box-shadow: none; border-radius: 6px; }
 #view-reading .rd-w.on { text-decoration-color: var(--accent); }
-.rd-mark-ghost { position: absolute; z-index: -1; pointer-events: none; border-radius: 6px; background: var(--rd-sel); box-shadow: inset 0 0 0 1px var(--rd-sel-edge); }
+.rd-mark-ghost { position: absolute; z-index: -1; pointer-events: none; border-radius: 6px; background: var(--rd-sel); }
 #view-reading .reader-text .rd-pt { border-left-color: var(--rd-sel-edge); color: var(--ink-2); }
 #view-reading .reader-text .rd-pt.fold.open { border-left-color: var(--rd-sel-edge); }
 #view-reading .rd-h { font-family: var(--font-de); font-weight: 600; font-size: 1.45rem; letter-spacing: -.005em; margin: 0 0 1.1rem; }
-/* Painel: o cartão fica parado; só o conteúdo entra, rápido, quando a frase muda. */
-@media (prefers-reduced-motion: no-preference) { #rdDetail.rd-swap > * { animation: rd-swap .2s var(--ease-out) both; } }
-@keyframes rd-swap { from { opacity: 0; transform: translateY(4px); } }
+/* Painel: os cartões e os botões ficam parados; só o texto que muda (palavra, tradução, gramática) troca com um
+   esmaecer curto, sem deslocar nada (o deslocamento estourava a rolagem do painel e piscava a barra; 25/11/2026). */
+@media (prefers-reduced-motion: no-preference) { #rdDetail.rd-swap :is(.rd-word, .rd-translation, .rd-gram-body) { animation: rd-swap .14s var(--ease-out) both; } }
+@keyframes rd-swap { from { opacity: .28; } to { opacity: 1; } }
 @media (min-width: 1025px), (min-width: 601px) and (pointer: fine), (min-width: 601px) and (pointer: none) {
   /* Página: papel claro, cantos de 14 px, linha de ~70 caracteres, sem borda. */
   #view-reading .reader { grid-template-columns: minmax(0, 1fr) 312px; gap: 1.75rem; }
@@ -3768,7 +3769,9 @@ body:not(.focus):not(.reading-focus) :is(main, .footer) { max-width: 1200px; }
 
 /* Leitura: palavra falada (15/11/2026). Com o livro alinhado (palavras.json), o "Ler ouvindo" marca a palavra
    que está sendo dita, dentro do destaque da frase. Só cor de fundo, sem mexer no texto. */
-#view-reading .rd-w.spoken { background: color-mix(in srgb, var(--rd-sage, #6f9a82) 34%, transparent); border-radius: 4px; box-shadow: 0 0 0 .08em color-mix(in srgb, var(--rd-sage, #6f9a82) 34%, transparent); transition: background-color 80ms linear, box-shadow 80ms linear; }
+/* Sem caixa (ela borrava a cor da ponte e a caneta âmbar): a palavra fica na cor do texto e o cursor de voz
+   (.rd-voice-glide, bloco “Leitura de assinatura”) desliza por baixo. */
+#view-reading .rd-w.spoken:not(.vb) { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { #view-reading .rd-w.spoken { transition: none; } }
 
 /* ---------- Toque: alvo de pelo menos 44 px no celular (regras da Vercel e da Apple, 15/11/2026) ----------
@@ -3829,8 +3832,6 @@ dialog { overscroll-behavior: contain; }
   #view-reading .rd-card .rd-sentence { padding-top: 1.1rem; border-top: 1px solid var(--line); }
   #view-reading .rd-card .rd-sentence .rd-sec-label { font-weight: 500; color: var(--ink-3); text-transform: none; letter-spacing: 0; font-size: .9rem; }
   #view-reading .rd-card .rd-sentence .rd-translation { font-size: 1.15rem; line-height: 1.5; color: var(--ink-2); margin-bottom: 1rem; }
-  #view-reading .rd-card .rd-sentence .rd-translation::before { content: "“"; }
-  #view-reading .rd-card .rd-sentence .rd-translation::after { content: "”"; }
   /* Ações em pílula: Ouvir e Devagar lado a lado; Criar cartão embaixo, na largura toda, com o “⋯” ao lado. */
   #view-reading .rd-card .rd-acts > button { min-height: 44px; border-radius: 99px; font-size: .98rem; }
   #view-reading .rd-card .rd-acts { display: grid; gap: .55rem; grid-template-columns: 1fr 1fr; grid-template-areas: "a b" "c c"; }
@@ -4617,3 +4618,319 @@ body.ms-open #view-menschen > .page-head { display: none; }
 @media (hover: hover) { #view-menschen .ms-bolso-peek > summary:hover { background: var(--surface-3); } }
 @media (pointer: coarse) { #view-menschen .ms-bolso-peek > summary { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { #view-menschen .ms-bolso-peek ol { animation: none; } }
+
+/* ==== Leitura de assinatura (25/11/2026, pedido em _dev/.cache/PEDIDO-LEITURA.md) ====
+   Estabilidade ao ouvir, lanterna e cursor de voz, folha com cabeçalho e pinos, andaimes (peças da palavra, esqueleto,
+   Tentar 1º, Imitar), memória das guardadas, clareza e “Situar-me até aqui”. Funções em leitura-assinatura.js. */
+/* 1.1 Rolagem fina e discreta no painel, no Aa e no balão (a barra cinza grossa do Windows piscava no vazio). */
+#view-reading .reader-detail, .rd-look, .rd-pop { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent; }
+#view-reading .reader-detail::-webkit-scrollbar, .rd-look::-webkit-scrollbar, .rd-pop::-webkit-scrollbar { width: 5px; height: 5px; background: transparent; }
+#view-reading .reader-detail::-webkit-scrollbar-thumb, .rd-look::-webkit-scrollbar-thumb, .rd-pop::-webkit-scrollbar-thumb { border-radius: 99px; background: color-mix(in srgb, var(--ink) 18%, transparent); }
+#view-reading .reader-detail::-webkit-scrollbar-track, .rd-look::-webkit-scrollbar-track, .rd-pop::-webkit-scrollbar-track { background: transparent; }
+.rd-pt-onpage { display: none; }
+@media (min-width: 1025px), (min-width: 601px) and (pointer: fine), (min-width: 601px) and (pointer: none) {
+  /* 1.2 Ouvindo: a tradução de apoio não abre na página (o parágrafo fica imóvel); ela acompanha no cartão. */
+  #readingBook.rd-listening .reader:not(.flow) .reader-text .rd-pt.fold.open { display: none; }
+  /* Parado no modo Apoio: a tradução está embaixo da frase; o cartão não repete, só lembra onde ela está. */
+  #readingBook[data-pt="toque"]:not(.rd-listening) .rd-card .rd-translation.on-page { display: none; }
+  #readingBook[data-pt="toque"]:not(.rd-listening) .rd-pt-onpage { display: inline-flex; align-items: center; gap: .4rem; min-height: 0; margin: 0 0 .9rem; padding: .15rem 0;
+    border: 0; background: none; font-size: .9rem; font-weight: 500; color: var(--ink-3); }
+  @media (hover: hover) { #readingBook[data-pt="toque"] .rd-pt-onpage:hover { background: none; color: var(--accent-strong); } }
+  /* 2.4 Parado, a névoa sobre as últimas linhas fica curta (ouvindo, a faixa inteira volta). */
+  #readingBook:not(.rd-listening) .rd-dock { padding-top: 1.1rem; background: linear-gradient(to bottom, color-mix(in srgb, var(--rd-paper) 0%, transparent), var(--rd-paper) 70%); }
+  /* Imitar entra na 1ª linha: Ouvir | Devagar | Imitar; Criar cartão e o ⋯ embaixo. */
+  #view-reading .rd-card .rd-acts.has-imitate { grid-template-columns: 1fr 1fr 1fr; grid-template-areas: "a b m" "c c c"; gap: .45rem; }
+  #view-reading .rd-card .rd-acts.has-imitate > button { font-size: .9rem; padding-left: .4rem; padding-right: .4rem; gap: .3rem; }
+  #view-reading .rd-card .rd-acts.has-imitate > .rd-a-imitar { grid-area: m; margin-right: 0; }
+  #view-reading .rd-card .rd-acts.has-imitate > .rd-a-card { grid-area: c; margin-right: 3rem; }
+}
+/* Tentar 1º: a tradução fica coberta (painel e apoio na página) até um clique ou T. */
+#rdDetail .rd-translation, #rdText .rd-pt.fold > span { transition: filter .18s var(--ease), opacity .18s var(--ease); }
+#readingBook.rd-veil #rdDetail .rd-translation, #readingBook.rd-veil #rdText .rd-pt.fold.open > span { filter: blur(5.5px); opacity: .7; cursor: pointer; user-select: none; }
+/* Ouvindo (sem palavra escolhida), “Nesta frase” abre o cartão: sem o fio de cima e o vazio antes dele. */
+#view-reading .rd-card-main > .rd-sentence:first-child, #view-reading .rd-card-main > .rd-away + .rd-sentence { border-top: 0; padding-top: 0; }
+/* 1.3 Tradução sem aspas postiças, na cor do texto secundário. */
+#view-reading .rd-card .rd-sentence .rd-translation { font-style: normal; color: var(--ink-2); line-height: 1.55; }
+/* 1.4 Ponte que a dica já explica: só a etiqueta colorida, no alto da dica (passar o mouse acende o par no texto). */
+.rd-bridge-pills { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .45rem; }
+.rd-bridge-pill { display: inline-flex; align-items: baseline; gap: .1rem; padding: .08rem .6rem; border-radius: 99px; font-size: .88rem; cursor: default;
+  background: color-mix(in srgb, currentColor 10%, transparent); }
+.rd-bridge-pill.vb-1, .rd-bridge-pills .vb-1 { color: var(--vb-1); } .rd-bridge-pill.vb-2, .rd-bridge-pills .vb-2 { color: var(--vb-2); } .rd-bridge-pill.vb-3, .rd-bridge-pills .vb-3 { color: var(--vb-3); }
+.rd-bridge-pill b { font-family: var(--font-de); font-weight: 650; }
+@media (hover: hover) {
+  .reader:has(.rd-bridge-pill[data-vb="1"]:hover) #rdText .rd-s.on .rd-w:not(.vb-1),
+  .reader:has(.rd-bridge-pill[data-vb="2"]:hover) #rdText .rd-s.on .rd-w:not(.vb-2),
+  .reader:has(.rd-bridge-pill[data-vb="3"]:hover) #rdText .rd-s.on .rd-w:not(.vb-3) { opacity: .6; }
+  .reader:has(.rd-bridge-pill[data-vb="1"]:hover) #rdText .rd-w.vb-1,
+  .reader:has(.rd-bridge-pill[data-vb="2"]:hover) #rdText .rd-w.vb-2,
+  .reader:has(.rd-bridge-pill[data-vb="3"]:hover) #rdText .rd-w.vb-3 { background: color-mix(in srgb, currentColor 13%, transparent); border-radius: 4px; }
+}
+/* Regras da frase como pílulas limpas com seta (o livro já está no título “Gramática”). */
+#view-reading .rd-tip-topics { display: flex; flex-wrap: wrap; gap: .4rem; }
+#view-reading .rd-topic-link, #view-reading .rd-gram.rd-card .rd-topic-link { display: inline-flex; align-items: center; gap: .3rem; min-height: 32px; padding: .25rem .55rem .25rem .8rem;
+  border: 1px solid var(--line); border-radius: 99px; background: transparent; font-size: .86rem; font-weight: 550; color: var(--ink-2); }
+.rd-topic-arrow { font-size: 1.1em; line-height: 1; color: var(--ink-3); }
+@media (hover: hover) { #view-reading .rd-topic-link:hover, #view-reading .rd-gram.rd-card .rd-topic-link:hover { background: var(--surface-2); color: var(--accent-strong); } }
+/* 2.1 Lanterna: ouvindo, os outros parágrafos recuam e o atual ganha um fio na margem. */
+#readingBook #rdText > :is(.rd-p, .rd-h, .rd-fig) { transition: opacity 260ms var(--ease); }
+#readingBook #rdText > .rd-p { position: relative; }
+#readingBook #rdText > .rd-p::after { content: ""; position: absolute; left: -15px; top: .3em; bottom: .3em; width: 3px; border-radius: 3px; pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 55%, transparent); opacity: 0; transition: opacity 260ms var(--ease); }
+#readingBook.rd-listening.rd-lantern #rdText > :is(.rd-p, .rd-h, .rd-fig):not(:has(.rd-s.on)) { opacity: .44; }
+#readingBook.rd-listening.rd-lantern #rdText > .rd-p:has(.rd-s.on)::after { opacity: 1; }
+/* 2.2 Cursor de voz: um traço fino que desliza por baixo da palavra dita. */
+.rd-voice-glide { position: absolute; left: 0; top: 0; z-index: 1; height: 2.5px; width: 0; border-radius: 99px; background: var(--accent); pointer-events: none;
+  opacity: 0; transition: opacity .15s linear, transform 90ms linear; will-change: transform, width; }
+.rd-voice-glide.on { opacity: .9; }
+.rd-voice-glide.jump { transition: opacity .15s linear; }
+/* 2.3 Cabeçalho corrente da folha. */
+.rd-running-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: -1.2rem 0 1.1rem; padding-bottom: .65rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-family: var(--font); font-size: .78rem; line-height: 1.3; color: var(--ink-3); text-align: left; }
+.rd-rh-book { font-family: var(--font-de); font-style: italic; font-size: .86rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-rh-pos { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#view-reading #rdText > .rd-running-head + .rd-chips { margin-top: 0; }
+/* Pinos âmbar na margem direita: frases deste capítulo com algo guardado. */
+.rd-margin-pins { position: absolute; top: 0; bottom: 0; right: 12px; width: 12px; pointer-events: none; }
+.rd-pin { position: absolute; right: 0; width: 10px; height: 10px; min-height: 0; padding: 0; border: 0; border-radius: 50%; pointer-events: auto; cursor: pointer;
+  background: color-mix(in srgb, var(--warn) 62%, var(--rd-paper, var(--surface))); box-shadow: 0 0 0 3px var(--rd-paper, var(--surface)); transition: transform var(--t-micro) var(--ease-out); }
+@media (hover: hover) { .rd-pin:hover { transform: scale(1.35); } }
+.rd-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .rd-pin { min-height: 0 !important; } .rd-pin::after { content: ""; position: absolute; inset: -17px; } }
+/* Tempo restante do capítulo na pílula. */
+.rd-time-left { font-variant-numeric: tabular-nums; font-size: .86rem; font-weight: 550; color: var(--ink-3); padding: 0 .55rem 0 .2rem; white-space: nowrap; }
+.rd-time-left[hidden] { display: none; }
+/* 3.1 Peças da palavra composta. */
+.rd-lego { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: .15rem 0 0; }
+.rd-lego-piece { display: inline-flex; align-items: baseline; gap: .35rem; padding: .18rem .55rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); font-size: .88rem; }
+.rd-lego-piece b { font-family: var(--font-de); font-weight: 650; color: var(--ink); }
+.rd-lego-pt { color: var(--ink-2); }
+.rd-lego-fuge { font-style: normal; font-size: .8em; color: var(--ink-3); margin-left: -.3rem; }
+.rd-lego-plus { color: var(--ink-3); font-weight: 600; }
+.rd-lego-piece.known { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+.rd-lego-piece.known b { color: var(--accent-strong); }
+/* 3.2/3.3 Cabeçalho de “Nesta frase” com Esqueleto e Tentar 1º. */
+.rd-sec-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0 0 .55rem; }
+.rd-sec-head .rd-sec-label { margin: 0; }
+.rd-sec-tools { display: inline-flex; gap: .3rem; }
+.rd-mini-btn { min-height: 28px; padding: .12rem .62rem; border-radius: 99px; border: 1px solid var(--line); background: transparent; font-size: .8rem; font-weight: 600; color: var(--ink-2); }
+.rd-mini-btn.on { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); color: var(--accent-strong); }
+@media (hover: hover) { .rd-mini-btn:not(.on):hover { background: var(--surface-2); color: var(--ink); } }
+@media (pointer: coarse) { .rd-mini-btn { position: relative; } .rd-mini-btn::after { content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2)) -3px; } }
+#rdText .rd-s.on .rd-w.dim { opacity: .42; }
+/* 4. Imitar no cartão. */
+.rd-shadow-box { display: grid; gap: .5rem; margin-top: .75rem; padding: .75rem .85rem; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); font-size: .92rem; }
+button.rd-shadow-box.rec { display: flex; align-items: center; justify-content: flex-start; gap: .55rem; width: 100%; min-height: 44px; color: var(--ink); font-weight: 550; }
+.rd-rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #c2412f; flex: none; }
+@media (prefers-reduced-motion: no-preference) { .rd-rec-dot { animation: rd-rec 1.2s ease-in-out infinite; } }
+@keyframes rd-rec { 50% { opacity: .35; } }
+.rd-shadow-box.ok { border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.rd-shadow-verdict { margin: 0; }
+.rd-shadow-box.ok .rd-shadow-verdict b { color: var(--accent-strong); }
+.rd-shadow-box .diff-line { margin: 0; font-family: var(--font-de); font-size: 1rem; line-height: 1.5; }
+.rd-shadow-box > button { justify-self: start; }
+/* 5.1 Memória viva: guardadas sublinhadas em âmbar fino; no cartão, o selo da caixa. */
+#rdText .rd-w.saved-mark { box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--warn) 48%, transparent); }
+.rd-memory-pill { display: inline-flex; align-items: center; gap: .4rem; width: fit-content; margin: .1rem 0 0; padding: .2rem .65rem; border-radius: 99px;
+  background: var(--warn-soft); color: var(--warn); font-size: .82rem; font-weight: 600; }
+.rd-memory-pill svg { width: 14px; height: 14px; }
+/* 5.2 Ponte com o treino recente. */
+.rd-bridge-study { display: flex; align-items: flex-start; gap: .45rem; margin: .85rem 0 0; font-size: .86rem; line-height: 1.45; color: var(--ink-2); }
+.rd-bridge-study svg { width: 14px; height: 14px; flex: none; margin-top: .2em; color: var(--accent); }
+.rd-bridge-study b { font-family: var(--font-de); font-weight: 600; color: var(--ink); }
+/* 5.3 Clareza (antes × hoje) e o recibo da sessão. */
+.rd-clarity { display: inline-flex; align-items: baseline; gap: .2rem; margin-left: .5rem; font-family: var(--font); font-size: .82rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.rd-clarity b { color: var(--ink); font-weight: 650; }
+.rd-clarity-d { color: var(--accent-strong); font-weight: 600; }
+.rd-continue .rd-clarity { margin: .1rem 0 0; }
+.rd-session-recap { display: grid; gap: .35rem; margin: 0 0 1.2rem; padding: 1rem 1.2rem; border-radius: var(--r-lg, 16px); border: 1px solid var(--group-line); background: var(--surface); box-shadow: var(--shadow); }
+.rd-recap-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.rd-recap-head .label { margin: 0; }
+.rd-recap-main { margin: 0; font-size: 1.05rem; }
+.rd-recap-main b { font-variant-numeric: tabular-nums; }
+.rd-recap-line { margin: 0; font-size: .92rem; }
+.rd-recap-line b { font-family: var(--font-de); }
+.rd-close .rd-session-recap { margin: .6rem 0; border-color: transparent; box-shadow: none; background: color-mix(in srgb, var(--rd-sage, #6f9a82) 8%, var(--rd-paper, var(--surface))); }
+/* 6. Situar-me até aqui. */
+.rd-xray { display: grid; gap: .7rem; margin: 0 0 1.4rem; padding: .95rem 1.1rem; border-radius: 12px; font-family: var(--font); font-size: .95rem; line-height: 1.5; text-align: left;
+  color: var(--ink-2); background: color-mix(in srgb, var(--rd-sage, #6f9a82) 8%, var(--rd-paper, var(--surface))); }
+.rd-xray .label { margin: 0; }
+.rd-xray-sum { display: grid; gap: .35rem; }
+.rd-xray-sum p { margin: 0; color: var(--ink); }
+.rd-xray-t { display: block; margin-bottom: .35rem; font-size: .8rem; font-weight: 600; color: var(--ink-3); }
+.rd-xray-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.rd-xray-chip { display: inline-flex; align-items: baseline; gap: .35rem; min-height: 30px; padding: .2rem .65rem; border-radius: 99px; border: 1px solid var(--line);
+  background: var(--rd-paper, var(--surface)); font-size: .86rem; color: var(--ink-2); }
+.rd-xray-chip b { font-family: var(--font-de); font-weight: 600; color: var(--ink); }
+.rd-xray-chip.name b { color: var(--accent-strong); }
+@media (hover: hover) { .rd-xray-chip:hover { background: var(--surface-2); } }
+.rd-xray-prev summary { cursor: pointer; font-size: .86rem; color: var(--ink-3); }
+.rd-xray-prev p { margin: .4rem 0 0; }
+/* Preferências do sistema: sem movimento, a palavra falada ganha um traço parado; com contraste alto, sem lanterna. */
+@media (prefers-reduced-motion: reduce) {
+  .rd-voice-glide { display: none; }
+  #view-reading .rd-w.spoken { box-shadow: inset 0 -2px 0 var(--accent); }
+  #readingBook #rdText > :is(.rd-p, .rd-h, .rd-fig), #readingBook #rdText > .rd-p::after, #rdDetail .rd-translation, #rdText .rd-pt.fold > span, .rd-pin { transition: none; }
+}
+@media (prefers-contrast: more) {
+  #readingBook.rd-listening.rd-lantern #rdText > :is(.rd-p, .rd-h, .rd-fig):not(:has(.rd-s.on)) { opacity: 1; }
+  #rdText .rd-w.saved-mark { box-shadow: inset 0 -2px 0 var(--warn); }
+  #readingBook.rd-veil #rdDetail .rd-translation, #readingBook.rd-veil #rdText .rd-pt.fold.open > span { opacity: 1; }
+}
+
+/* ==== Leitura V2: livro puro + texto vivo (25/11/2026, pedido em _dev/.cache/PEDIDO-LEITURA-V2.md) ====
+   Folha que começa no título, Guia do cap. e “quanto já é seu” na barra, foco por frase, terminações de caso, costura das
+   compostas, retomada do relativo, caderno de margem único e trilha clicável. Funções em leitura-viva.js. */
+#view-reading { --case-dat: #0e7490; --case-akk: #0b6e63; --case-gen: #9a5b13; }
+:root[data-theme="dark"] #view-reading { --case-dat: #67e8f9; --case-akk: #5eead4; --case-gen: #fcd34d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #view-reading { --case-dat: #67e8f9; --case-akk: #5eead4; --case-gen: #fcd34d; } }
+/* 1.1 Guia do cap.: um menu só na barra (os filhos ficam no DOM mesmo fechado). */
+.rd-cap-menu { position: relative; }
+.rd-cap-menu > summary { list-style: none; display: inline-flex; align-items: center; gap: .35rem; min-height: 34px; padding: .2rem .7rem; border-radius: 99px; cursor: pointer;
+  font-size: .9rem; font-weight: 550; color: var(--ink-2); white-space: nowrap; }
+.rd-cap-menu > summary::-webkit-details-marker { display: none; }
+.rd-cap-menu > summary svg { width: 15px; height: 15px; }
+.rd-cap-menu[open] > summary { background: var(--surface-2); color: var(--ink); }
+@media (hover: hover) { .rd-cap-menu > summary:hover { background: var(--surface-2); color: var(--ink); } }
+.rd-cap-body { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; display: grid; gap: .7rem; width: min(380px, 80vw); margin: 0; padding: .9rem 1rem;
+  border-radius: var(--r-lg, 16px); box-shadow: var(--shadow-lg); font-family: var(--font); }
+#view-reading .rd-cap-body .rd-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; }
+#view-reading .rd-cap-body .rd-chips .chip { border: 1px solid var(--line); background: transparent; color: var(--ink-2); }
+#view-reading .rd-cap-body .rd-chips .chip.on { background: var(--accent-soft); color: var(--accent-strong); border-color: transparent; }
+#view-reading .rd-cap-body .rd-diff { flex-basis: 100%; }
+#view-reading .rd-cap-body .rd-diff .tag { border: 0; padding: 0; background: none; color: var(--ink-3); font-weight: 500; }
+#view-reading .rd-cap-body .rd-open { margin: 0; padding: 0 0 .7rem; border-bottom: 1px solid var(--line); }
+/* O que abrir (Resumo, Situar-me) vira um cartão logo acima da folha, na largura dela. */
+.rd-cap-cards:empty { display: none; }
+#view-reading .rd-cap-cards { display: grid; gap: .8rem; margin: 0 0 1rem; }
+#view-reading .rd-cap-cards > :is(.rd-summary, .rd-xray) { margin: 0; max-width: none; padding: .95rem 1.15rem; border: 0; border-radius: 14px; box-shadow: var(--rd-lift);
+  background: var(--rd-paper); font-family: var(--font); font-size: .98rem; line-height: 1.55; color: var(--ink-2); }
+/* 1.2 Quanto já é seu (centro da barra). */
+.rd-mastery-pill { display: inline-flex; align-items: center; gap: .5rem; margin-inline: auto; padding: .25rem .75rem; border-radius: 99px; cursor: default;
+  background: color-mix(in srgb, var(--accent) 7%, transparent); font-family: var(--font); font-size: .86rem; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-mastery-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rd-mastery-bar { position: relative; display: flex; width: 76px; height: 6px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.rd-mastery-bar i { display: block; height: 100%; }
+.rd-mastery-own { background: #0f8a5f; }
+.rd-mastery-lvl { background: color-mix(in srgb, #2bb3a3 45%, transparent); }
+:root[data-theme="dark"] .rd-mastery-own { background: #34d399; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rd-mastery-own { background: #34d399; } }
+.rd-mastery-gain { color: var(--accent-strong); font-weight: 650; }
+.rd-mastery-pill.compact { margin-inline: auto .2rem; padding: .2rem .55rem; gap: .35rem; font-size: .8rem; }
+.rd-mastery-pill.compact .rd-mastery-bar { width: 40px; height: 5px; }
+@media (min-width: 601px) and (max-width: 1100px) { .rd-mastery-pill:not(.compact) .rd-mastery-t { font-size: .8rem; } .rd-mastery-pill:not(.compact) .rd-mastery-bar { width: 52px; } }
+/* 1.1 Folha que começa direto no título, com margem de livro. */
+@media (min-width: 1025px), (min-width: 601px) and (pointer: fine), (min-width: 601px) and (pointer: none) {
+  #view-reading .reader > .reader-text { padding: 2.8rem clamp(2rem, 4.5vw, 3.8rem) 7rem; }
+  #view-reading #rdText > .rd-h:first-child { margin-top: 0; }
+  /* 3.1 O parágrafo fica inteiro em alemão: a tradução de apoio não abre na página (continua no DOM; vai para o caderno). */
+  #view-reading .reader:not(.flow) .reader-text .rd-pt.fold.open { display: none; }
+}
+/* 1.3 Foco por frase: com uma frase escolhida, as outras recuam (também no mesmo parágrafo); sem caixa verde. */
+#readingBook.rd-lantern #rdText .rd-s, #readingBook.rd-lantern #rdText .rd-pt { transition: opacity 240ms var(--ease), background-color var(--t-card) var(--ease); }
+#readingBook.rd-lantern.has-sel #rdText .rd-s:not(.on), #readingBook.rd-lantern.has-sel #rdText .rd-pt { opacity: .34; }
+#readingBook.rd-lantern.has-sel #rdText .rd-s.on + .rd-pt { opacity: 1; }
+#readingBook.rd-lantern.has-sel #rdText .rd-s.on { background: transparent; box-shadow: none; }
+#readingBook.rd-lantern.has-sel .rd-mark-ghost { display: none; }
+@media (hover: hover) { #readingBook.rd-lantern.has-sel #rdText .rd-s:not(.on):hover { opacity: .58; background: transparent; } }
+/* Ouvindo, a lanterna é a da frase (o parágrafo inteiro não apaga por cima dela). */
+#readingBook.rd-listening.rd-lantern.has-sel #rdText > :is(.rd-p, .rd-h):not(:has(.rd-s.on)) { opacity: 1; }
+/* 2.1 Terminações de caso: só a ponta, em tinta, com um filete fino embaixo. */
+#rdText .rd-case { font-style: normal; font-weight: 700; color: var(--cc, inherit); text-decoration: underline 1.5px; text-underline-offset: .2em; text-decoration-color: color-mix(in srgb, var(--cc, currentColor) 70%, transparent); }
+.rd-case-dat { --cc: var(--case-dat); } .rd-case-akk { --cc: var(--case-akk); } .rd-case-gen { --cc: var(--case-gen); }
+.rd-case-nom { --cc: var(--ink-2); } .rd-case-nom.rd-cg-der { --cc: var(--g-der); } .rd-case-nom.rd-cg-die { --cc: var(--g-die); } .rd-case-nom.rd-cg-das { --cc: var(--g-das); }
+@media (prefers-reduced-motion: no-preference) { #rdText .rd-case { animation: case-in 360ms 140ms var(--ease-out) both; } }
+@keyframes case-in { from { color: inherit; text-decoration-color: transparent; } }
+.rd-case-note { display: grid; gap: .3rem; }
+.rd-case-line { display: flex; align-items: baseline; gap: .4rem; margin: 0; font-size: .88rem; line-height: 1.45; color: var(--ink-2); }
+.rd-case-line b { font-family: var(--font-de); font-weight: 600; color: var(--ink); }
+.rd-case-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cc, var(--ink-3)); transform: translateY(-1px); }
+/* 2.2 Costura da composta: o ponto é um ::before (não entra no texto da palavra) e abre devagar. */
+#rdText .rd-c2::before { content: "·"; display: inline-block; width: 0; opacity: 0; overflow: hidden; text-align: center; vertical-align: baseline; font-weight: 700;
+  color: var(--warn); transition: width 280ms var(--ease-out), opacity 280ms var(--ease-out); }
+#rdText .rd-s.breathe .rd-c2::before { width: .42em; opacity: .9; }
+/* 2.3 Retomada do relativo: o pronome em âmbar e um arco tracejado curto, embaixo da linha, de volta ao substantivo. */
+#rdText .rd-w.rd-ref-noun { position: relative; }
+#rdText .rd-w.rd-ref-pron { color: color-mix(in srgb, var(--warn) 85%, var(--ink)); font-weight: 600; }
+.rd-ref-arc { position: absolute; pointer-events: none; overflow: visible; }
+.rd-ref-path { fill: none; stroke: var(--warn); stroke-width: 1.4; stroke-dasharray: 3 3; stroke-linecap: round; opacity: .85; }
+.rd-ref-dot { fill: var(--warn); }
+@media (prefers-reduced-motion: no-preference) { .rd-ref-arc { animation: ref-in .4s .3s var(--ease-out) both; } }
+@keyframes ref-in { from { opacity: 0; } }
+/* 2.1 B A equação do ein no cartão da palavra. */
+.rd-ein-box { display: grid; gap: .45rem; margin-top: .2rem; padding: .7rem .8rem; border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent); font-size: .88rem; }
+.rd-eq { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: 0; }
+.rd-eq-pill { display: inline-flex; align-items: baseline; gap: .2rem; padding: .12rem .55rem; border-radius: 99px; border: 1px solid var(--line); background: var(--rd-paper, var(--surface)); color: var(--ink-2); }
+.rd-eq-pill b { font-family: var(--font-de); font-weight: 600; color: var(--ink); }
+.rd-eq-op { color: var(--ink-3); font-weight: 600; }
+.rd-eq-res { font-family: var(--font-de); font-size: 1.15rem; }
+.rd-eq-res b { font-weight: 650; }
+.rd-eq-res .rd-case { font-style: normal; font-weight: 700; color: var(--cc); }
+.rd-eq-why, .rd-ein-ask { margin: 0; color: var(--ink-2); }
+.rd-eq-why b, .rd-ein-ask b { font-family: var(--font-de); color: var(--ink); }
+.rd-eq-mirror { margin: 0; font-family: var(--font-de); font-size: .92rem; color: var(--ink-3); }
+.rd-ein-drill { display: grid; gap: .35rem; }
+.rd-ein-drill > .rd-mini-btn { justify-self: start; }
+.rd-ein-line { display: flex; align-items: baseline; gap: .1rem; margin: 0; font-family: var(--font-de); font-size: 1.05rem; }
+.rd-ein-input { width: 7.5ch; min-height: 0; padding: .05rem .3rem; border: 0; border-bottom: 2px solid var(--line-strong); border-radius: 0; background: transparent; font: inherit; font-size: 16px; color: var(--ink); text-align: center; }
+.rd-ein-input:focus { outline: none; border-bottom-color: var(--accent); }
+.rd-ein-out { margin: 0; }
+.rd-ein-out.ok { color: var(--accent-strong); }
+.rd-ein-out.no { color: var(--ink-2); }
+.rd-ein-out b { font-family: var(--font-de); }
+/* 3.1 Caderno de margem único: uma folha, divisórias finas, ações pequenas numa linha. */
+.rd-margin-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.rd-run-pos { font-family: var(--font); font-size: .8rem; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-margin-head .rd-sec-tools { display: inline-flex; gap: .3rem; }
+#view-reading .rd-margin .rd-sentence:empty { display: none; }
+#view-reading .rd-margin .rd-gram-title { display: block; margin: 0 0 .45rem; font-size: .8rem; font-weight: 600; color: var(--ink-3); }
+#view-reading .rd-margin .rd-gram-body { display: grid; gap: .55rem; }
+#view-reading .rd-margin .rd-bridge-study { margin: 0; }
+#view-reading #rdDetail .rd-margin .rd-acts.rd-acts-line { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; grid-template-columns: none; grid-template-areas: none; }
+#view-reading #rdDetail .rd-margin .rd-acts.rd-acts-line > button { flex: 0 0 auto; grid-area: auto; margin: 0; min-height: 34px; padding: .2rem .75rem; gap: .3rem; border-radius: 99px; font-size: .86rem; }
+#view-reading #rdDetail .rd-margin .rd-acts.rd-acts-line > button svg { width: 15px; height: 15px; }
+#view-reading #rdDetail .rd-margin .rd-acts.rd-acts-line > .rd-acts-more { grid-area: auto; margin-left: auto; }
+@media (min-width: 1025px), (min-width: 601px) and (pointer: fine), (min-width: 601px) and (pointer: none) {
+  #view-reading .reader-detail > .rd-margin { gap: .95rem; }
+  #view-reading .rd-margin > :is(.rd-word, .rd-gram, .rd-acts-line) { padding-top: .9rem; border-top: 1px solid var(--line); }
+  #view-reading .rd-margin > .rd-sentence { border-top: 0; padding-top: 0; }
+  #view-reading .rd-margin .rd-word-top .rd-word-form { font-size: 1.9rem; }
+  #view-reading .rd-margin .rd-sentence .rd-translation { margin: 0; font-size: 1.08rem; }
+  #view-reading .rd-margin .rd-gram .rd-tip { padding-left: .8rem; }
+}
+/* 3.2 Player: a trilha do capítulo é clicável e o ritmo é uma pílula sem seta. */
+@media (min-width: 1025px), (min-width: 601px) and (pointer: fine), (min-width: 601px) and (pointer: none) {
+  #view-reading .rd-player-prog { height: 4px; bottom: 1px; pointer-events: auto; cursor: pointer; overflow: visible; }
+  #view-reading .rd-player-prog::after { content: ""; position: absolute; inset: -6px 0; }
+  #view-reading .rd-player-prog i { border-radius: 4px; }
+  #view-reading .rd-dock > .rd-player #rdSpeed { appearance: none; -webkit-appearance: none; background-image: none; text-align: center; text-align-last: center; padding: 0 .5rem; width: 3.6rem; }
+  #view-reading .rd-dock { padding-top: 2.8rem; background: linear-gradient(to bottom, color-mix(in srgb, var(--rd-paper) 0%, transparent), var(--rd-paper) 58%); }
+  #readingBook:not(.rd-listening) .rd-dock { padding-top: 2.2rem; background: linear-gradient(to bottom, color-mix(in srgb, var(--rd-paper) 0%, transparent), var(--rd-paper) 62%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #rdText .rd-c2::before, #readingBook.rd-lantern #rdText .rd-s, #readingBook.rd-lantern #rdText .rd-pt { transition: none; }
+}
+@media (prefers-contrast: more) {
+  #readingBook.rd-lantern.has-sel #rdText .rd-s:not(.on), #readingBook.rd-lantern.has-sel #rdText .rd-pt { opacity: 1; }
+  #readingBook.rd-lantern.has-sel #rdText .rd-s.on { box-shadow: inset 0 -2px 0 var(--accent); }
+}
+/* Leitura V2, acertos vistos nas capturas: a barra cabe numa linha a 1280 px, o caderno não rola de lado. */
+@media (min-width: 1025px), (min-width: 601px) and (pointer: fine), (min-width: 601px) and (pointer: none) {
+  #view-reading .reader-bar { flex-wrap: nowrap; }
+  #view-reading .rd-nav { min-width: 0; flex: 0 1 auto; }
+  #view-reading .rd-nav #rdChapter { max-width: 270px; min-width: 0; }
+  #view-reading .rd-tools { flex: none; }
+  #view-reading #rdDetail { overflow-x: hidden; }
+}
+@media (min-width: 601px) and (max-width: 1399px) { #view-reading .rd-book-name { display: none; } }
+@media (min-width: 601px) and (max-width: 1180px) { #view-reading .rd-tools .rd-practice-label { display: none; } }
+.rd-margin-head .rd-mini-btn { white-space: nowrap; }
+.rd-margin-head .rd-run-pos { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#rdDetail input.rd-ein-input { width: 7.5ch; height: auto; min-height: 0; padding: .05rem .3rem; border: 0; border-bottom: 2px solid var(--line-strong); border-radius: 0; background: transparent; box-shadow: none;
+  font-family: var(--font-de); font-size: 16px; color: var(--ink); text-align: center; }
+#rdDetail input.rd-ein-input:focus { outline: none; border-bottom-color: var(--accent); box-shadow: none; }
+#view-reading #rdDetail > .rd-margin { min-width: 0; }
+.rd-margin-head { flex-wrap: wrap; row-gap: .35rem; }
+/* O ponto da composta sem inline-block (com overflow escondido ele subia da linha de base): margens negativas o fecham. */
+#rdText .rd-c2::before { display: inline; width: auto; overflow: visible; margin-inline: -.13em; transition: margin 280ms var(--ease-out), opacity 280ms var(--ease-out); }
+#rdText .rd-s.breathe .rd-c2::before { width: auto; margin-inline: .05em; }
+@media (prefers-reduced-motion: reduce) { #rdText .rd-c2::before { transition: none; } }

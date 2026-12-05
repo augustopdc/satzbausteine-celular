@@ -154,6 +154,8 @@ function toggleSavedWord(word, i, wk) {
   }
   saveProgress();
   updateSavedCount();
+  // Memória viva: as ocorrências da palavra na página ganham (ou perdem) o sublinhado âmbar na hora.
+  if (typeof rdMarkSaved === "function") rdMarkSaved();
   return !cur;
 }
 function saveWordButton(word, i = reading.sel, wk = reading.wk) {
@@ -909,6 +911,8 @@ function readerPopContent() {
     h("div", {class: "row between"}, h("b", {class: "rd-word-form", lang: "de", text: reading.word}),
       h("div", {class: "row"}, h("button", {class: "icon-btn", type: "button", title: "Ouvir a palavra", "aria-label": "Ouvir a palavra", onclick: () => speak(reading.word)}, icon("volume", 18)), saveWordButton(reading.word))),
     occurrenceBlock(i, reading.wk, reading.word, true) || null,
+    typeof rdLegoNode === "function" ? rdLegoNode(reading.word, i, reading.wk) : null,
+    typeof rdMemoryPill === "function" ? rdMemoryPill(reading.word) : null,
     !occurrence(i, reading.wk) && e ? h("p", {class: "small-text"}, h("span", {lang: "de", class: "rd-lemma", text: e[0]}), " — " + (e[2] || "")) : null,
     h("div", {class: "row"}, reading.starts[i] != null ? h("button", {class: "quiet small", type: "button", onclick: () => playSentence(i)}, icon("volume", 16), "Frase") : null,
       passageButton(i), more)].filter(Boolean);

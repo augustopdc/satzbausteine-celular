@@ -280,6 +280,8 @@ function rdContinueNode(b, open) {
       h("div", {class: "rd-continue-progress"},
         h("span", {class: "rd-bar", role: "progressbar", "aria-label": "Progresso do livro", "aria-valuenow": String(pct), "aria-valuemin": "0", "aria-valuemax": "100"}, bar),
         h("span", {class: "rd-continue-pct", text: pct + "%"})),
+      // Antes × hoje: quanto do livro você reconhece agora, contra a 1ª vez que abriu.
+      typeof rdClarityFor === "function" ? rdClarityNode(rdClarityFor(b.id, ((readingState().diff || {})[b.id] || {}).fam)) : null,
       h("div", {class: "rd-continue-act"},
         h("button", {class: "primary rd-go", type: "button", onclick: open}, icon("play", 18), h("span", {text: "Continuar lendo"})),
         when ? h("span", {class: "rd-when-pill"}, icon("bookmark", 17), h("span", {text: when})) : null),
@@ -388,6 +390,8 @@ async function renderLibrary() {
     // Sem livro, o convite acima já tem o botão: a prateleira só com o “Importar livro” repetiria.
     reading.books.length ? rdShelf(rdSortBooks(reading.books).map(b => rdShelfItem(b, {open: e => rdOpenFromCover(b.id, rdCoverOf(e)), gear: () => rdBookDialog(b.id, rdBookSettings), alert: rdShelfAlert(b)})), rdAddTile(importBook)) : null));
   rdLibEnter(box);
+  // Recibo da leitura que acabou de fechar (6+ frases), dispensável.
+  if (typeof rdRecapShelf === "function") rdRecapShelf(box);
   rdBookDialogRefresh();
   rdHeadActions();
   if (reading.query) rdApplyFilter(reading.query);
@@ -589,15 +593,19 @@ async function openBook(id, keepPlace, preloaded) {
   reading.focus = s.focus !== false;
   reading.lookOpen = false; reading.summaryOpen = null; reading.sheet = null;
   reading.fs = Math.min(1.8, Math.max(.9, Number(s.fs) || 1.24));
-  reading.lh = [1.6, 1.85, 2.15].includes(Number(s.lh)) ? Number(s.lh) : 1.6;
+  reading.lh = [1.6, 1.85, 2.15].includes(Number(s.lh)) ? Number(s.lh) : 1.85;
   reading.pick = []; reading.wk = -1; reading.picking = false;
   reading.view = "text";
+  // Leitura de assinatura: esqueleto, imitar, situar e a tradução coberta valem por frase; a sessão conta o que você leu.
+  reading.skeleton = null; reading.shadow = null; reading.xray = null; reading.ptRevealedFor = -1; reading.glideBox = null;
+  if (typeof rdSessionStart === "function") rdSessionStart(book);
   renderBook();
   if (reading.sel >= 0) requestAnimationFrame(() => scrollToSentence(reading.sel, "center"));
 }
 function closeBook() {
   saveBookPosition();
   stopReadingAudio();
+  if (typeof rdSessionClose === "function") rdSessionClose();
   reading.book = null;
   reading.shownCh = null;
   reading.cycle = null;
@@ -651,7 +659,11 @@ function renderBook() {
       return sel;
     })()),
     h("label", {class: "inline-check", title: "Liga com a mesma cor as partes do verbo que o alemão separa (habe … gesehen, weil … ist, ruft … an)"},
-      h("input", {type: "checkbox", checked: readingState().bridges !== false, onchange: e => { saveReadingState({bridges: e.target.checked}); rdDrawBridges(reading.sel); }}), "Ponte do verbo na frase escolhida"),
+      h("input", {type: "checkbox", checked: readingState().bridges !== false, onchange: e => { saveReadingState({bridges: e.target.checked}); if (typeof rdCleanActiveDecor === "function") rdCleanActiveDecor(); rdDrawBridges(reading.sel); if (typeof rdDecorateActive === "function") rdDecorateActive(reading.sel); }}), "Ponte do verbo na frase escolhida"),
+    h("label", {class: "inline-check", title: "Com uma frase escolhida (ou ouvindo), as outras ficam mais claras, inclusive no mesmo parágrafo. Esc solta a frase."},
+      h("input", {type: "checkbox", checked: readingState().lantern !== false, onchange: e => { saveReadingState({lantern: e.target.checked}); rdApplyListening(); }}), "Focar na frase (as outras ficam claras)"),
+    h("label", {class: "inline-check", title: "Na frase escolhida, as pontas que mostram o caso (dem, einen, einer, des…) ficam coloridas, e o painel diz por quê"},
+      h("input", {type: "checkbox", checked: readingState().cases !== false, onchange: e => { saveReadingState({cases: e.target.checked}); if (typeof rdCleanActiveDecor === "function") rdCleanActiveDecor(); if (reading.sel >= 0) { highlightSentence(reading.sel); renderDetail(); } }}), "Destacar terminações de caso na frase"),
     reading.wt && reading.wt.some(Boolean) ? h("label", {class: "inline-check", title: "Enquanto o áudio toca, a palavra que está sendo dita fica marcada"},
       h("input", {type: "checkbox", checked: readingState().wordLight !== false, onchange: e => { saveReadingState({wordLight: e.target.checked}); rdLightWord(-1); }}), "Acender a palavra falada") : null,
     h("label", {class: "inline-check", title: "Sublinhado em azul (der), vermelho (die) ou verde (das) nos substantivos"},
@@ -664,7 +676,7 @@ function renderBook() {
     h("button", {id: "rdPickBtn", class: "quiet small" + (reading.picking ? " on" : ""), type: "button", title: "Toque em várias palavras da mesma frase para explicar a expressão (ou use Ctrl + clique)",
       onclick: togglePick}, reading.picking ? "✓ Marcando expressão" : phone ? "Marcar expressão" : "Marcar expressão (ou Ctrl + clique)"),
     phone ? h("div", {class: "row rd-look-more"}, practiceBtn, savedBtn)
-      : h("p", {class: "muted small-text", text: "Teclado: Espaço lê ouvindo · ← → frase · R repete · D devagar · T tradução · F tela cheia"}));
+      : h("p", {class: "muted small-text", text: "Teclado: Espaço lê ouvindo · ← → frase · R repete · D devagar · T tradução · E esqueleto · M imitar · F tela cheia"}));
   const lookWrap = h("div", {class: "rd-look-wrap"},
     h("button", {id: "rdLookBtn", class: "icon-btn" + (phone ? "" : " quiet") + (reading.lookOpen ? " on" : ""), type: "button", title: "Tradução, tamanho da letra, leitura contínua", "aria-label": "Ajustes de exibição", "aria-expanded": String(!!reading.lookOpen),
       onclick: e => { e.stopPropagation(); rdToggleLook(); }}, "Aa"),
@@ -675,17 +687,24 @@ function renderBook() {
     h("button", {class: "icon-btn", type: "button", title: "Próxima frase (→)", "aria-label": "Próxima frase", onclick: () => stepSentence(1)}, icon("skipFwd", 16)),
     h("button", {class: "icon-btn", type: "button", title: "Repetir a frase (R)", "aria-label": "Repetir a frase", onclick: () => reading.sel >= 0 && playSentence(reading.sel)}, icon("repeat", 16)),
     speed,
+    // Tempo que falta para o fim do capítulo (some sem sincronização).
+    h("span", {id: "rdTimeLeft", class: "rd-time-left", hidden: true}),
     // O progresso do capítulo também fica na pílula, que continua à vista quando a barra de cima some ao rolar.
-    phone ? null : h("span", {class: "rd-player-prog", "aria-hidden": "true"}, h("i", {class: "rd-prog-fill"})));
+    phone ? null : h("span", {class: "rd-player-prog", title: "Clique para ir a esse ponto do capítulo", onclick: e => typeof rdProgSeek === "function" && rdProgSeek(e)}, h("i", {class: "rd-prog-fill"})));
+  // Guia do capítulo (PC): Antes de ler, Resumo, Ouvir → ler → ouvir, Situar-me e a dificuldade num menu só, fora da folha.
+  const capMenu = phone || reading.cycle ? null : h("details", {class: "rd-cap-menu"},
+    h("summary", {class: "quiet small", title: "Antes de ler, resumo, ouvir → ler → ouvir e situar-se no capítulo"}, iconText("bookOpen", "Guia do cap.", 15)),
+    h("div", {class: "rd-cap-body panel", lang: "pt-BR"}));
+  const mastery = typeof rdMasteryNode === "function" ? rdMasteryNode(phone) : null;
   const pickChip = reading.picking ? h("button", {class: "quiet small on", type: "button", title: "Parar de marcar a expressão", onclick: togglePick}, phone ? "✓ ✕" : "✓ Marcando expressão ✕") : null;
   const bar = phone
     ? h("div", {class: "reader-bar rd-bar-phone"},
       h("button", {class: "icon-btn quiet", type: "button", title: "Voltar à lista de livros", "aria-label": "Voltar à lista de livros", onclick: rdCloseBook}, "←"),
-      chapterSelect, pickChip, lookWrap)
+      chapterSelect, pickChip, mastery, lookWrap)
     : h("div", {class: "reader-bar"},
       h("div", {class: "rd-nav"}, h("button", {class: "quiet small rd-back", type: "button", title: "Voltar à estante", onclick: rdCloseBook}, iconText("back", "Estante")),
-        h("span", {class: "rd-book-name", lang: "de", text: book.title}), chapterSelect),
-      pickChip,
+        h("span", {class: "rd-book-name", lang: "de", text: book.title}), chapterSelect, capMenu),
+      pickChip, mastery,
       h("span", {class: "rd-progress", "aria-hidden": "true"}, h("i", {id: "rdProgress", class: "rd-prog-fill"})),
       h("div", {class: "reader-controls rd-bar-end rd-tools"}, practiceBtn, savedBtn, lookWrap,
         h("button", {id: "rdFocusBtn", class: "icon-btn quiet", type: "button", title: reading.focus ? "Mostrar o menu do app (F)" : "Tela cheia de leitura (F)", "aria-label": "Tela cheia de leitura",
@@ -712,7 +731,8 @@ function renderBook() {
           : h("span", {class: "rd-pt", lang: "pt-BR", text: " " + notes[s.id].pt}));
     }
   }
-  if (typeof rdOpeningNode === "function") { const open = rdOpeningNode(); if (open) text.prepend(open); }
+  const opening = typeof rdOpeningNode === "function" ? rdOpeningNode() : null;
+  if (opening && !capMenu) text.prepend(opening);
   text.append(typeof rdClosingNode === "function" ? rdClosingNode() : h("div", {class: "row center rd-end"}, h("button", {type: "button", onclick: markChapterRead}, "Capítulo lido ✓")));
   text.addEventListener("click", onReaderClick);
   if (typeof rdDecorateText === "function") rdDecorateText(text);
@@ -726,7 +746,11 @@ function renderBook() {
   // No PC, o nome do livro vai para a barra e as etiquetas (Resumo, ciclo, %) viram o cabeçalho da própria página:
   // uma camada só antes do texto. No ciclo ouvir → ler → ouvir o texto fica borrado, então elas ficam fora da página.
   const inPaper = !phone && !reading.cycle;
-  if (inPaper && (chips || summaryNode)) text.prepend(...[chips, summaryNode].filter(Boolean));
+  const xray = rdSituateOpen() ? rdSituateNode() : null;
+  // A folha começa direto no título do capítulo: as ferramentas vão para o Guia do cap. (na barra) e o que abrir
+  // (Resumo, Situar-me) aparece num cartão logo acima da folha (#rdCapCards). A posição na frase fica no painel (#rdRunPos).
+  if (capMenu) fill(capMenu.querySelector(".rd-cap-body"), opening, chips || h("div", {class: "rd-chips"}));
+  const capCards = inPaper ? h("div", {id: "rdCapCards", class: "rd-cap-cards"}, xray, summaryNode) : null;
   chapterSelect.title = "Capítulo " + (reading.ch + 1) + " de " + book.chapters.length;
   // Capítulo novo entra com um deslize curto; renderizar o mesmo capítulo de novo (ajustes, tradução) não anima.
   const shown = book.id + ":" + reading.ch;
@@ -736,7 +760,9 @@ function renderBook() {
     bar,
     warn ? h("p", {class: "notice warn", text: warn}) : null,
     inPaper ? null : chips,
+    inPaper ? null : xray,
     inPaper ? null : summaryNode,
+    capCards,
     reading.cycle && typeof rdCycleBanner === "function" ? rdCycleBanner() : null,
     book.video && reading.audio ? h("div", {class: "rd-video-wrap"}, reading.audio) : null,
     // O player fica embaixo do texto: no PC, uma pílula que acompanha a rolagem; no celular, a faixa fixa do polegar.
@@ -746,6 +772,9 @@ function renderBook() {
   rdCheckDropCap(text);
   if (reading.sel >= a && reading.sel <= b) { highlightSentence(reading.sel); renderDetail(); }
   updateReaderControls();
+  rdRunningUpdate();
+  rdWatchText(text);
+  requestAnimationFrame(() => { if (document.contains(text)) rdMarginPins(); });
   rdApplyFocus();
   if (typeof rdApplyPaper === "function") rdApplyPaper();
   rdWatchBar();
@@ -770,6 +799,7 @@ function rdChapterChips(summary, summaryOpen) {
     summary ? h("button", {id: "rdSummaryBtn", class: "chip small" + (summaryOpen ? " on" : ""), type: "button", "aria-expanded": String(summaryOpen), title: "Resumo do capítulo (conta o que acontece: melhor depois de ler)",
       onclick: () => { reading.summaryOpen = summaryOpen ? null : reading.ch; renderBook(); }}, iconText("bookOpen", "Resumo", 15)) : null,
     !reading.cycle && hasSync() && typeof rdCycleStart === "function" ? h("button", {class: "chip small", type: "button", title: "Ouvir o capítulo sem texto, ler com apoio e ouvir de novo", onclick: rdCycleStart}, iconText("repeat", "Ouvir → ler → ouvir", 15)) : null,
+    typeof rdSituateChip === "function" ? rdSituateChip() : null,
     typeof rdDifficultyNode === "function" ? rdDifficultyNode(true) : null].filter(Boolean);
   return chips.length ? h("div", {class: "rd-chips"}, ...chips) : null;
 }
@@ -890,7 +920,7 @@ function detailPlaceholder() {
    Lendo ouvindo, o clique só mostra a palavra e o áudio segue. */
 function onReaderClick(e) {
   const pt = e.target.closest(".rd-pt");
-  if (pt) { if (!pt.classList.contains("fold")) pt.classList.toggle("shown"); return; }
+  if (pt) { if (pt.classList.contains("fold") && typeof rdRevealPt === "function") rdRevealPt(); else pt.classList.toggle("shown"); return; }
   const s = e.target.closest(".rd-s");
   if (!s) return;
   const i = Number(s.dataset.i), w = e.target.closest(".rd-w"), word = w ? w.textContent : "", k = w ? Number(w.dataset.k) : -1;
@@ -937,7 +967,8 @@ function highlightSentence(i) {
   }
   if (el) { if (prev && prev !== el) rdSlideMark(prev, el, dy); el.classList.add("on"); }
   for (const el2 of all("#rdText .rd-w.on, #rdText .rd-w.pick")) el2.classList.remove("on", "pick");
-  if (!el) return;
+  if (typeof rdHasSel === "function") rdHasSel();
+  if (!el) { if (typeof rdCleanActiveDecor === "function") rdCleanActiveDecor(); return; }
   const ws = [...el.querySelectorAll(".rd-w")];
   if (reading.word) {
     const hit = ws.find(w => Number(w.dataset.k) === reading.wk) || ws.find(w => w.textContent === reading.word);
@@ -948,9 +979,19 @@ function highlightSentence(i) {
   const fold = el.nextElementSibling;
   if (fold && fold.classList.contains("fold")) fold.classList.add("open");
   if (typeof rdDrawBridges === "function") rdDrawBridges(i);
+  // Texto vivo (terminações, compostas, retomada) só nesta frase; a anterior volta ao texto puro.
+  if (typeof rdDecorateActive === "function") rdDecorateActive(i);
   if (typeof rdWatchSelection === "function") rdWatchSelection(el);
   const [pa, pb] = chapterRange(reading.ch);
   for (const prog of all(".rd-prog-fill")) setWidth(prog, pa < 0 ? 0 : (i - pa + 1) / Math.max(1, pb - pa + 1) * 100);
+  // Outra frase: o imitar em andamento é cancelado; esqueleto e tradução coberta seguem a frase nova.
+  if (reading.shadow && reading.shadow.i !== i) { reading.shadowToken = (reading.shadowToken || 0) + 1; if (reading.shadow.clip) reading.shadow.clip.stop(); reading.shadow = null; }
+  rdApplySkeleton();
+  rdApplyVeil();
+  rdRunningUpdate();
+  rdTimeLeftUpdate(true);
+  if (reading.xray && !rdSituateOpen()) { reading.xray = null; rdSituateRender(); }
+  rdSituateChipSync();
 }
 /* O destaque desliza da frase anterior para a nova (só a 1ª linha de cada uma, ~220 ms) e some quando o fundo da nova
    já apareceu. Sem animação com “reduzir movimento”, com a janela escondida ou se as frases estão longe na tela. */
@@ -1078,7 +1119,12 @@ function wordCard(word, i, wk) {
         h("button", {class: "icon-btn", type: "button", title: "Ouvir a palavra", "aria-label": "Ouvir a palavra", onclick: () => speak(word)}, icon("volume", 18)),
         typeof saveWordButton === "function" ? saveWordButton(word, i, wk) : null)),
     meaning ? h("p", {class: "rd-meaning", text: meaning}) : h("p", {class: "muted small-text", text: pending ? "Analisando o sentido nesta frase…" : "Sem o sentido desta palavra ainda."}),
+    // ein/kein/mein/sein…: por que a ponta é esta (gatilho + substantivo → ponta) e um treino com outro gênero.
+    typeof rdEinNode === "function" ? rdEinNode(word, i, wk) : null,
     parts.length ? h("p", {class: "rd-word-sum"}, parts.flatMap((p, n) => n ? [", ", p] : [p])) : null,
+    // Palavra longa: as peças lado a lado, com o sentido de cada uma (só quando todas são conhecidas do dicionário).
+    typeof rdLegoNode === "function" ? rdLegoNode(word, i, wk) : null,
+    typeof rdMemoryPill === "function" ? rdMemoryPill(word) : null,
     known ? h("p", {class: "rd-known", text: "Você já estudou esta palavra nos cartões."}) : null,
     h("details", {class: "rd-more"}, h("summary", null, "Mais sobre “", h("span", {lang: "de", text: word}), "”"), wordDetail(word, i, wk, true)));
 }
@@ -1173,9 +1219,11 @@ function renderDetail() {
   const picked = (reading.pick || []).length, full = rdPanelFull();
   const tip = !full ? (note && note.g) || (topics[0] ? GRAMMAR_BY_ID.get(topics[0]).short : "") : "";
   const listen = [
-    h("button", {class: full ? "small" : "small rd-act-main", type: "button", disabled: reading.starts[i] == null, onclick: () => playSentence(i)}, icon("volume", 16), "Ouvir"),
-    h("button", {class: "small", type: "button", disabled: reading.starts[i] == null, onclick: () => playSentence(i, true)}, icon("slow", 16), "Devagar")];
-  const toCard = h("button", {class: full ? "quiet small" : "small", type: "button", title: "Cria um rascunho de cartão em Minhas frases", onclick: e => {
+    h("button", {class: full ? "small" : "small rd-act-main rd-a-ouvir", type: "button", disabled: reading.starts[i] == null, onclick: () => playSentence(i)}, icon("volume", 16), "Ouvir"),
+    h("button", {class: "small rd-a-devagar", type: "button", disabled: reading.starts[i] == null, onclick: () => playSentence(i, true)}, icon("slow", 16), "Devagar")];
+  // Imitar: grava você dizendo a frase e compara ali mesmo (só com o áudio sincronizado e o reconhecimento de voz).
+  const imitate = !full && rdCanImitate(i) ? rdImitateButton(i) : null;
+  const toCard = h("button", {class: full ? "quiet small" : "small rd-a-card", type: "button", title: "Cria um rascunho de cartão em Minhas frases", onclick: e => {
     e.currentTarget.disabled = true;
     addMineDrafts(s.text, convAvailable(), "livro");
     toast("Rascunho criado em Minhas frases: confira e salve lá.", "success");
@@ -1186,22 +1234,33 @@ function renderDetail() {
   box.dataset.sel = String(i);
   if (changed) rdPanelSwap(box);
   const wordPart = picked && typeof exprDetail === "function" ? exprDetail(i, reading.pick) : reading.word ? (full ? wordDetail(reading.word, i, reading.wk) : wordCard(reading.word, i, reading.wk)) : null;
+  // A ponte que a dica já explica vira só a etiqueta colorida no alto da dica (sem dizer a mesma coisa duas vezes).
+  const bridgeNotes = !full ? rdBridgeNotes(i, tip) : [], bridgePills = !full && tip ? rdBridgePills(i, tip) : null;
+  // A tradução fica sempre aqui, legível (ou sob o véu do Tentar 1º); no PC a de apoio da página não abre (CSS).
+  const ptNode = note && note.pt ? (reading.ptMode === "pedir"
+    ? h("button", {class: "quiet small", type: "button", onclick: e => { e.currentTarget.replaceWith(h("p", {class: "rd-translation", text: note.pt})); rdApplyVeil(); }}, "Ver tradução")
+    : h("p", {class: "rd-translation", text: note.pt})) : null;
+  const caseNote = !full && typeof rdCaseNoteNode === "function" ? rdCaseNoteNode(i) : null;
+  const [ra, rb] = chapterRange(reading.ch);
+  const runPos = h("span", {id: "rdRunPos", class: "rd-run-pos", text: "Cap. " + (reading.ch + 1) + (i >= ra && i <= rb ? " · Frase " + (i - ra + 1) + " de " + (rb - ra + 1) : "")});
   fill(box, rdSheetHead(),
     full ? wordPart : null,
-    // Painel simples em dois cartões: a palavra e o que a frase diz (com o que fazer com ela) num; a gramática no outro.
-    !full ? h("div", {class: "rd-card rd-card-main"}, wordPart, h("section", {class: "rd-sentence"},
-      h("p", {class: "label rd-sec-label", text: "Nesta frase"}),
-      note && note.pt ? (reading.ptMode === "pedir"
-        ? h("button", {class: "quiet small", type: "button", onclick: e => e.currentTarget.replaceWith(h("p", {class: "rd-translation", text: note.pt}))}, "Ver tradução")
-        : h("p", {class: "rd-translation", text: note.pt})) : null,
-      h("div", {class: "row rd-acts"}, ...listen, toCard,
+    // Um caderno de margem só: posição e ferramentas, a palavra, a tradução, a estrutura da frase e as ações numa linha.
+    !full ? h("div", {class: "rd-card rd-card-main rd-margin"},
+      h("div", {class: "rd-margin-head"}, runPos, rdSentenceTools(i)),
+      wordPart,
+      h("section", {class: "rd-sentence"}, ptNode, rdShadowBox(i)),
+      tip || bridgeNotes.length || caseNote ? h("section", {class: "rd-gram"},
+        h("p", {class: "rd-gram-title"}, "Estrutura da frase"),
+        h("div", {class: "rd-gram-body"},
+          bridgeNotes, caseNote,
+          !tip ? null : h("div", {class: "rd-tip"}, bridgePills, h("p", {class: "rd-tip-text", text: tip}),
+            topics.length ? h("div", {class: "rd-tip-topics"}, ...topics.slice(0, 2).map(id => h("button", {class: "rd-topic-link", type: "button", onclick: () => openGrammarDialog(id)},
+              h("span", {text: GRAMMAR_BY_ID.get(id).title}), h("span", {class: "rd-topic-arrow", "aria-hidden": "true", text: "›"})))) : null))) : null,
+      rdStudyBridgeNode(i),
+      h("div", {class: "row rd-acts rd-acts-line" + (imitate ? " has-imitate" : "")}, ...listen, imitate, toCard,
         h("details", {class: "rd-acts-more"}, h("summary", {class: "icon-btn", title: "Mais ações", "aria-label": "Mais ações"}, "⋯"),
-          h("div", {class: "rd-acts-menu panel"}, copyBtn, typeof passageButton === "function" ? passageButton(i) : null))))) : null,
-    !full && (tip || (typeof rdBridgeNotes === "function" && rdBridgeNotes(i).length)) ? h("section", {class: "rd-gram rd-card"},
-      h("p", {class: "rd-gram-title"}, icon("book", 18), "Gramática"),
-      typeof rdBridgeNotes === "function" ? rdBridgeNotes(i) : null,
-      !tip ? null : h("div", {class: "rd-tip"}, h("p", {class: "rd-tip-text", text: tip}),
-        topics.length ? h("div", {class: "rd-tip-topics"}, ...topics.slice(0, 2).map(id => h("button", {class: "rd-topic-link", type: "button", onclick: () => openGrammarDialog(id)}, iconText("book", GRAMMAR_BY_ID.get(id).title, 14)))) : null)) : null,
+          h("div", {class: "rd-acts-menu panel"}, copyBtn, typeof passageButton === "function" ? passageButton(i) : null)))) : null,
     !full ? null : h("section", {class: "rd-sentence"},
       h("p", {class: "rd-sent-de", lang: "de", text: s.text}),
       note && note.pt ? (reading.ptMode === "pedir"
@@ -1215,6 +1274,7 @@ function renderDetail() {
         : h("p", {class: "muted small-text", text: note ? "" : "Sem ponto de gramática destacado nesta frase."})));
   rdMarkTip(i, tip ? rdTipWords(i, tip, note && note.g ? [] : topics) : new Set());
   if (typeof rdAwayUpdate === "function") rdAwayUpdate();
+  rdApplyVeil();
 }
 async function copySentence(text) {
   try { await navigator.clipboard.writeText(text); setStatus("Frase copiada.", "success"); }
@@ -1303,6 +1363,8 @@ function tickReading() {
     if (reading.follow) {
       const i = currentSentenceAt(ms);
       if (i >= 0 && i !== reading.sel) {
+        // A frase que o áudio acabou de passar conta como lida (osmose, recibo da sessão).
+        if (reading.sel >= 0 && i > reading.sel) rdSentenceDone(reading.sel);
         // No ciclo ouvir → ler → ouvir, a escuta para no fim do capítulo.
         if (reading.order[i].ch !== reading.ch && reading.cycle && typeof rdCycleChapterEnd === "function") { a.pause(); reading.follow = false; rdCycleChapterEnd(); return; }
         if (reading.order[i].ch !== reading.ch) { reading.ch = reading.order[i].ch; reading.sel = i; renderBook(); window.scrollTo({top: 0}); }
@@ -1316,6 +1378,7 @@ function tickReading() {
       }
     } else if (reading.playing && ms >= reading.playing.end) { a.pause(); reading.playing = null; rdLightWord(-1); updateReaderControls(); return; }
     rdLightWord(reading.follow ? reading.sel : reading.playing ? reading.playing.i : -1, ms);
+    rdTimeLeftUpdate();
     reading.raf = requestAnimationFrame(loop);
   };
   reading.raf = requestAnimationFrame(loop);
@@ -1345,6 +1408,7 @@ function stepSentence(delta) {
   if (!reading.book) return;
   const [a, b] = chapterRange(reading.ch);
   const next = Math.min(b, Math.max(a, (reading.sel < 0 ? a - delta : reading.sel) + delta));
+  if (delta > 0 && reading.sel >= 0 && next > reading.sel) rdSentenceDone(reading.sel);
   reading.word = "";
   selectSentence(next, "");
   scrollToSentence(next);
@@ -1363,13 +1427,15 @@ function rdSpokenWord(i, ms) {
 }
 function rdLightWord(i, ms) {
   const cyc = reading.cycle && reading.cycle.step !== 2; // texto borrado no ciclo: acender entregaria a palavra
-  const k = i >= 0 && !cyc && readingState().wordLight !== false ? rdSpokenWord(i, ms) : -1;
+  const span = i >= 0 && !cyc && readingState().wordLight !== false ? rdSpokenSpan(i, ms) : null, k = span ? span.k : -1;
   const lit = reading.lit;
-  if (lit && lit.i === i && lit.k === k && (!lit.el || lit.el.isConnected)) return;
+  // Mesma palavra: só o cursor de voz anda (cresce ao longo da palavra).
+  if (lit && lit.i === i && lit.k === k && (!lit.el || lit.el.isConnected)) { rdGlide(lit.el, span, ms); return; }
   if (lit && lit.el) lit.el.classList.remove("spoken");
   const el = k >= 0 ? document.querySelector("#rdText .rd-s[data-i=\"" + i + "\"] .rd-w[data-k=\"" + k + "\"]") : null;
   if (el) el.classList.add("spoken");
   reading.lit = {i, k, el};
+  rdGlide(el, span, ms);
 }
 function stopReadingAudio() {
   rdLightWord(-1);
@@ -1384,6 +1450,9 @@ function updateReaderControls() {
   const on = reading.follow && reading.audio && !reading.audio.paused;
   fill(btn, iconText(on ? "pause" : "play", on ? "Pausar" : "Ler ouvindo"));
   btn.disabled = !hasSync();
+  // Ouvindo: página contínua (sem a tradução de apoio abrindo) e a lanterna no parágrafo; parado, volta tudo.
+  rdApplyListening();
+  rdTimeLeftUpdate(true);
 }
 function markChapterRead() {
   const s = readingState(), key = reading.book.id;
@@ -1402,13 +1471,17 @@ function readingKey(e) {
   if (e.key === "Escape" && (document.getElementById("rdPop") || (reading.pick || []).length)) {
     e.preventDefault(); hideReaderPop(); reading.pick = []; if (reading.sel >= 0) { highlightSentence(reading.sel); renderDetail(); } return true;
   }
+  if (e.key === "Escape" && !document.querySelector(".rd-cap-menu[open]") && typeof rdDeselect === "function" && rdDeselect()) { e.preventDefault(); return true; }
+  if (e.key === "Escape" && document.querySelector(".rd-cap-menu[open]")) { e.preventDefault(); document.querySelector(".rd-cap-menu[open]").open = false; return true; }
   const key = e.key.toLowerCase();
   if (e.code === "Space") { e.preventDefault(); toggleFollow(); return true; }
   if (e.key === "ArrowRight") { e.preventDefault(); stepSentence(1); return true; }
   if (e.key === "ArrowLeft") { e.preventDefault(); stepSentence(-1); return true; }
   if (key === "r" && reading.sel >= 0) { e.preventDefault(); playSentence(reading.sel); return true; }
   if (key === "d" && reading.sel >= 0) { e.preventDefault(); playSentence(reading.sel, true); return true; }
-  if (key === "t") { e.preventDefault(); rdToggleTranslation(); return true; }
+  if (key === "t") { e.preventDefault(); if (!rdRevealPt()) rdToggleTranslation(); return true; }
+  if (key === "e" && reading.sel >= 0 && rdToggleSkeleton()) { e.preventDefault(); return true; }
+  if (key === "m" && reading.sel >= 0 && !e.ctrlKey && !e.metaKey && rdCanImitate(reading.sel)) { e.preventDefault(); rdImitate(reading.sel); return true; }
   if (key === "f") { e.preventDefault(); rdSetFocus(!reading.focus); return true; }
   return false;
 }

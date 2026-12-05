@@ -44,19 +44,28 @@ function rdNames(book) {
 }
 /* Dificuldade de cada capítulo do livro aberto (guardada até mudar o nível ou o que você estudou). */
 function rdBookDifficulty() {
-  const book = reading.book, forms = rdKnownForms(), key = reading.formsKey + "|" + book.id;
+  const book = reading.book, forms = rdKnownForms();
+  // Familiares pela leitura e guardadas também mudam a “clareza” (famRev sobe quando uma palavra fica familiar).
+  const saved = typeof savedWordsOf === "function" ? savedWordsOf(book.id).length : 0;
+  const key = reading.formsKey + "|" + book.id + "|" + (reading.famRev || 0) + "|" + saved;
   if (reading.diff && reading.diff.key === key) return reading.diff;
   const names = rdNames(book);
   const chapters = book.chapters.map((_, ci) => rdCoverage(reading.order.filter(s => s.ch === ci), forms, names));
   const all = rdCoverage(reading.order, forms, names);
-  reading.diff = {key, chapters, all};
+  const fam = typeof rdFamiliarCoverage === "function" ? rdFamiliarCoverage(forms, names) : all.mine;
+  // Antes × hoje: a clareza da 1ª vez que o livro foi aberto fica guardada (sincroniza; vale a menor).
+  const log = readingLog();
+  if (!log.firstCov || !(log.firstCov[book.id] >= 0)) { log.firstCov = {...(log.firstCov || {}), [book.id]: Math.round(fam * 1000) / 1000}; saveProgress(); }
+  reading.diff = {key, chapters, all, fam};
   const s = readingState();
-  s.diff = {...(s.diff || {}), [book.id]: {level: all.level, mine: all.mine, at: Date.now()}};
+  s.diff = {...(s.diff || {}), [book.id]: {level: all.level, mine: all.mine, fam, at: Date.now()}};
   safeWrite(KEY_READING, s);
   return reading.diff;
 }
 const rdPct = x => Math.round(x * 100) + "%";
-function rdChapterSuffix(ci) { const d = rdBookDifficulty().chapters[ci]; return d && d.words ? " · " + rdPct(d.level) : ""; }
+/* No seletor de capítulos só o que não deixa dúvida: “✓ lido” nos capítulos marcados como lidos
+   (a porcentagem solta parecia “85% do capítulo já lido”; a cobertura fica explicada no selo da página). */
+function rdChapterSuffix(ci) { const read = (readingState().read || {})[reading.book.id] || []; return read.includes(ci) ? " · ✓ lido" : ""; }
 /* compact: só a etiqueta (com a porcentagem), e a explicação vai no título; sem compact, a etiqueta e a frase por extenso. */
 function rdDifficultyNode(compact) {
   const d = rdBookDifficulty(), c = d.chapters[reading.ch];
@@ -69,7 +78,8 @@ function rdDifficultyNode(compact) {
   // Informação neutra (e que sobe com o tempo) em vez de um aviso vermelho: quanto das palavras você já estudou.
   // No comecinho (menos de 10% estudadas) vale mais dizer quanto o app já ensina até o seu nível do que “0%”.
   const known = c.mine >= .1 ? "Você conhece " + rdPct(c.mine) + " das palavras" : rdPct(c.level) + " das palavras estão nas frases do app";
-  if (compact) return h("span", {class: "rd-diff", tabindex: "0", title: label + ": " + detail + ". " + why}, h("span", {class: "tag rd-diff-n", text: known}));
+  const clarity = typeof rdClarityFor === "function" ? rdClarityNode(rdClarityFor(reading.book.id, d.fam)) : null;
+  if (compact) return h("span", {class: "rd-diff", tabindex: "0", title: label + ": " + detail + ". " + why}, h("span", {class: "tag rd-diff-n", text: known}), clarity);
   return h("div", {class: "rd-diff", title: why}, h("span", {class: "tag rd-diff-n", text: known + " deste capítulo"}), h("span", {class: "muted small-text", text: label + ": " + detail}));
 }
 function rdBookCardDifficulty(b) {
@@ -84,9 +94,22 @@ function readingLog() {
   progress.practice = progress.practice || {scenes: {}, pron: {}};
   return progress.practice.reading || (progress.practice.reading = {days: {}});
 }
+/* Familiaridade por osmose (leitura-assinatura.js): seen = {palavra: frases em que apareceu}, só as RD_SEEN_MAX
+   mais recentes; com RD_FAMILIAR_AT frases a palavra conta como familiar. firstCov = {livro: clareza da 1ª abertura}. */
+const RD_SEEN_MAX = 2500, RD_FAMILIAR_AT = 5;
 function sanitizeReadingLog(src) {
   const out = {days: {}};
-  if (!src || typeof src !== "object" || !src.days || typeof src.days !== "object") return out;
+  if (!src || typeof src !== "object") return out;
+  // Campos novos só entram quando têm dados (o objeto de quem não usa continua igual: {days}).
+  if (src.seen && typeof src.seen === "object") {
+    const seen = Object.entries(src.seen).filter(([k, n]) => k.length <= 40 && /^\p{L}+$/u.test(k) && Number(n) >= 1).slice(-RD_SEEN_MAX);
+    if (seen.length) out.seen = Object.fromEntries(seen.map(([k, n]) => [k, Math.min(9999, Math.round(Number(n)))]));
+  }
+  if (src.firstCov && typeof src.firstCov === "object") {
+    const fc = Object.entries(src.firstCov).filter(([k, v]) => k && k.length <= 80 && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 1);
+    if (fc.length) out.firstCov = Object.fromEntries(fc.map(([k, v]) => [k, Math.round(Number(v) * 1000) / 1000]));
+  }
+  if (!src.days || typeof src.days !== "object") return out;
   for (const [day, d] of Object.entries(src.days)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !d || typeof d !== "object") continue;
     const ms = Math.max(0, Math.min(24 * 3600000, Math.round(Number(d.ms) || 0))), cycles = Math.max(0, Math.round(Number(d.cycles) || 0));
@@ -101,6 +124,11 @@ function mergeReadingLog(local, incoming) {
     const o = out.days[day] || {ms: 0, cycles: 0};
     out.days[day] = {ms: Math.max(o.ms, d.ms), cycles: Math.max(o.cycles, d.cycles), ...(o.c || d.c ? {c: 1} : {})};
   }
+  const inc = sanitizeReadingLog(incoming);
+  // Encontros: o maior de cada palavra. Clareza da 1ª vez: a menor (a mais antiga).
+  if (inc.seen) { out.seen = out.seen || {}; for (const [k, n] of Object.entries(inc.seen)) out.seen[k] = Math.max(out.seen[k] || 0, n); }
+  if (inc.firstCov) { out.firstCov = out.firstCov || {}; for (const [k, v] of Object.entries(inc.firstCov)) out.firstCov[k] = out.firstCov[k] >= 0 ? Math.min(out.firstCov[k], v) : v; }
+  if (out.seen) { const ks = Object.keys(out.seen); if (ks.length > RD_SEEN_MAX) for (const k of ks.slice(0, ks.length - RD_SEEN_MAX)) delete out.seen[k]; }
   return out;
 }
 /* Semana de segunda a domingo (como no calendário alemão). */
