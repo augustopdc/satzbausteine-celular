@@ -666,6 +666,7 @@ function exGrade(ok, mine) {
   if (ok) ex.score++;
   const topics = item.kind === "build" ? (ex.topic ? [ex.topic] : item.topics) : item.kind === "fix" ? item.topics : [item.topic];
   gramRecord(topics, ok);
+  if(topics?.[0])profRecord("exercicio",topics[0],3,!!ok);
   saveProgress();
   if (item.card && item.kind !== "transform") speakCard(item.card);
   const t = GRAMMAR_BY_ID.get(item.kind === "build" || item.kind === "fix" ? topics[0] : item.topic);
@@ -679,7 +680,7 @@ function exGrade(ok, mine) {
     item.kind === "fix" && item.explicacao ? h("p", {class: "small-text", text: item.explicacao}) : null,
     t ? h("p", {class: "muted small-text"}, t.short + " ", h("button", {class: "quiet small", type: "button", onclick: () => openGrammarDialog(t.id)}, iconText("book", t.title, 15))) : null,
     h("div", {class: "row center"},
-      allowOwn ? h("button", {class: "small", type: "button", onclick: e => { e.currentTarget.remove(); ex.score++; gramRecord(topics, true); gramUndoMiss(topics); if (item.kind === "fix") gramMarkFixed(item.key); saveProgress(); }}, item.kind === "build" ? "A minha ordem também está certa" : "A minha versão também está certa") : null,
+      allowOwn ? h("button", {class: "small", type: "button", onclick: e => { e.currentTarget.remove(); ex.score++; gramRecord(topics, true); if(topics?.[0])profRecord("exercicio",topics[0],3,true); gramUndoMiss(topics); if (item.kind === "fix") gramMarkFixed(item.key); saveProgress(); }}, item.kind === "build" ? "A minha ordem também está certa" : "A minha versão também está certa") : null,
       h("button", {class: "primary", type: "button", onclick: nextExercise}, ex.i + 1 < ex.items.length ? "Próxima" : "Ver resultado", h("kbd", null, "Espaço"))));
   if (item.kind === "build") drawBuild();
 }

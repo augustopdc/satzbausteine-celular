@@ -32,7 +32,7 @@ function hojeRoute(load) {
     time: bw.due ? "~" + bwMin + " min" : ""}] : [];
   const intensive=intensiveRoute(load,rest);
   const first=!resumeInfo() && !rest && intensiveToday()?.due && !load.dueProd && !load.dueListen;
-  return [
+  return profPlan([
     ...(first?intensive:[]),
     {id: "cards", title: "Cartões", done: !total, min: cardsMin,
       meta: total ? plural(load.dueProd + load.dueListen, "revisão", "revisões") + " e " + plural(load.fresh, "nova", "novas") : stats.reviews ? plural(stats.reviews, "avaliação", "avaliações") + " hoje" : "Nada pendente",
@@ -44,23 +44,24 @@ function hojeRoute(load) {
       progress: Math.min(1, readMin / HOJE_READ_MIN), time: readMin >= HOJE_READ_MIN ? readMin + " min" : HOJE_READ_MIN - readMin + " min"},
     {id: "diary", title: "Diário", done: diary, min: diary ? 0 : HOJE_DIARY_MIN,
       meta: "3 frases", time: HOJE_DIARY_MIN + " min"}
-  ];
+  ],load);
 }
-function hojeNext(items) { if(intensiveToday()?.rest) return null; return items.find(i => !i.done && !i.optional) || items.find(i => !i.done && i.id!=="intensive") || null; }
+function hojeNext(items) { if(intensiveToday()?.rest||items.some(x=>x.stopped)) return null; return items.find(i => !i.done && !i.optional) || null; }
 /* Minutos feitos hoje (treino + leitura + diário) e a meta: o tempo escolhido, ou o que o roteiro pede. */
 function hojeUsedMs() {
   const day = dateKey(), stats = progress.dayStats?.[day];
   const tries = progress.practice?.gram?.tries || [];
   const practiceMs = tries.reduce((n,t) => n + (t.ms && dateKey(new Date(t.at)) === day ? t.ms : 0),0);
-  return (Number(stats?.ms) || 0) + hojeReadMs(day) + (hojeDiaryDone(day) ? HOJE_DIARY_MIN*60000 : 0) + practiceMs + (intensiveToday()?.days[day]?.ms||0);
+  return (Number(stats?.ms) || 0) + hojeReadMs(day) + (hojeDiaryDone(day) ? HOJE_DIARY_MIN*60000 : 0) + profTodayLog().filter(x=>x.kind==="simulado").reduce((s,x)=>s+x.ms,0) + practiceMs + (intensiveToday()?.days[day]?.ms||0);
 }
 function hojeMinutes(load, items) {
   const done = Math.round(hojeUsedMs()/60000);
   const left = items.filter(i => !i.done && !i.optional).reduce((s, i) => s + i.min, 0);
-  return {done, goal: load.budget || Math.max(10, done + left), complete: !left};
+  return {done, goal: load.budget || Math.max(10, done + left), complete: !left && !items.some(x=>x.stopped)};
 }
 function hojeSoEscuta(load) { return load.dueListen > 0 && !load.dueProd && !load.fresh; }
-function hojeGo(id) {
+function hojeGo(id,item) {
+  if(item?.action||item?.block)return profGo(item);
   if (id==="intensive") return intensiveOpen();
   if (id === "cards") { $(hojeSoEscuta(todayLoad()) && !resumeInfo() ? "homeListening" : "homeProduction").click(); return; }
   if (id === "reading") { navGo("reading"); return; }
@@ -156,14 +157,14 @@ function hojeCelebrate() {
 function hojeRouteList(items, next) {
   const before = hoje.routeDone, now = new Set(items.filter(it => it.done).map(it => it.id));
   hoje.routeDone = now;
-  const fresh = before ? [...now].filter(id => !before.has(id)) : [];
+  const fresh = before && !items.some(x=>x.stopped) ? [...now].filter(id => !before.has(id)) : [];
   if (fresh.length && navigator.vibrate) navigator.vibrate(15);
   if (fresh.length && typeof uiSound === "function") uiSound("stamp");
   fill($("homeRoute"), items.map(it => {
     let bar = null;
     if (!it.done && it.progress > 0) { const fillEl = h("i"); setWidth(fillEl, it.progress * 100); bar = h("span", {class: "route-bar"}, fillEl); }
     return h("li", {class: "route-item" + (it.done ? " done" : it === next ? " now" : "") + (fresh.includes(it.id) ? " just-done" : "") + (it.optional && !it.done ? " optional" : "")},
-      h("button", {class: "route-btn", type: "button", onclick: () => hojeGo(it.id)},
+      h("button", {class: "route-btn", type: "button", onclick: () => hojeGo(it.id,it)},
         h("span", {class: "route-mark"}, it.done ? icon("check", 14) : null),
         h("span", {class: "route-text"}, h("b", {text: it.title}),
           h("span", {class: "route-meta"}, it.de ? h("i", {lang: "de", class: "route-de", text: it.de}) : it.meta), bar),
@@ -310,7 +311,7 @@ function renderHoje(load) {
   const cardsNext = next && next.id === "cards";
   const nextBtn = $("homeNext");
   nextBtn.hidden = !next || cardsNext;
-  if (next && !cardsNext) { fill(nextBtn, icon("play", 16), next.id === "reading" ? "Continuar a leitura" : next.id === "bookwords" ? "Revisar as palavras · " + next.time : "Escrever o diário"); nextBtn.onclick = () => hojeGo(next.id); }
+  if (next && !cardsNext) { fill(nextBtn, icon("play", 16), next.id === "reading" ? "Continuar a leitura" : next.id === "bookwords" ? "Revisar as palavras · " + next.time : "Escrever o diário"); nextBtn.onclick = () => hojeGo(next.id,next); }
   $("homeProduction").classList.toggle("primary", !!cardsNext);
   // O botão diz a tarefa (revisar / aprender) e o tempo; o modo (produção) fica na linha de baixo.
   const mins = Math.max(1, Math.ceil((load.dueProd + load.fresh) * averageSeconds() / 60));
@@ -359,5 +360,6 @@ function renderHoje(load) {
       fill(nextBtn,icon("play",16),"Continuar · "+next.time);
     } else if(b?.fatigue && !resume) $("heroEta").textContent="As últimas respostas levaram mais tempo e tiveram erros. Que tal uma pausa?";
   } else $("intensiveTools")?.remove();
+  profHome(items,next,resume);
   fill($("homeMetrics"), hojeTiles());
 }

@@ -105,7 +105,7 @@ async function blitzSync(){
   if(direction==="pull"||!desktop&&!intensiveLocal)await intensiveRefresh();
 }
 
-async function blitzWebOpen(catalog=false,word="",pt=""){
+async function blitzWebOpen(catalog=false,word="",pt="",batch=[],resume=false){
   if(blitzWebFrame)return;
   stopAudio();
   if(currentView==="reading"){saveBookPosition();stopReadingAudio();}
@@ -114,7 +114,7 @@ async function blitzWebOpen(catalog=false,word="",pt=""){
   frame.className="blitz-frame";
   frame.src="blitz/index.html";
   frame.dataset.theme=document.documentElement.dataset.theme||"light";
-  blitzWebFrame={frame,start:{mode:catalog?"catalog":"",word,pt}};
+  blitzWebFrame={frame,start:{batch,resume,mode:catalog?"catalog":"",word,pt}};
   document.body.append(frame);
   document.body.classList.add("inBlitz");
   frame.focus();

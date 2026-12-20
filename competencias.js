@@ -62,7 +62,7 @@ function compNext(level,area,rows) {
   return pool.sort((a,b)=>last(a)-last(b))[0];
 }
 
-function compOpen() {
+function compOpen(area=null) {
   const dlg=h("dialog",{id:"compDialog",class:"grammar-dialog","aria-label":"Minhas competências"});
   let level=["B1","B2"].includes(escritaLevel())?escritaLevel():"A2";
   const btn=(text,onclick,c="quiet")=>h("button",{type:"button",text,onclick,class:c});
@@ -106,7 +106,8 @@ function compOpen() {
     fill(dlg,head("Minhas competências"),
       b?h("details",{},h("summary",{text:"BLITZ · "+b.known+" entradas vistas"}),
         note("Acertos sem ajuda por tipo de exercício"),...b.modes.map(m=>note(m.mode+" · "+m.right+" de "+m.total))):null,h("div",{class:"row"},select,note("Nível das tarefas · sem certificação")),
-      btn("Balanço semanal",weekly),
+      btn("Simulado semanal",()=>{dlg.close();examOpen(level);},"primary"),
+      btn("Balanço semanal",weekly),profReport(),
       ...COMP_AREAS.map((name,i)=>{
         const writing=i===5, self=i===2||writing;
         const task=writing?escritaDesafio(level,texts,[],gramWeakTopics()).task:compNext(level,i,history);
@@ -164,4 +165,8 @@ function compOpen() {
   }
   dlg.onclose=()=>{stopAudio();dlg.remove();};
   document.body.append(dlg);home();dlg.showModal();
+  if(Number.isInteger(area)&&area>=0&&area<5){
+    const task=compNext(level,area,rows());
+    run(task,rows().some(r=>r.id===task.id),0);
+  }
 }

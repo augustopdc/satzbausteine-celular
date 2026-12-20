@@ -2,7 +2,7 @@
 /* Satzbausteine · lógica do aplicativo.
    Carregados antes: fsrs.js (FSRS), catalog*.js (frases) e audio-index.js (áudios embutidos). */
 
-const APP_VERSION = "2.0.0-beta.1";
+const APP_VERSION = "2.0.0";
 const BUNDLED_VERSION = "1.2.0+638f2ca0+med125+fach+ankunft+nw520+moldes+nw2a867+auditoria1+menschen969+revisao2+limpa1";
 const KEY_PROGRESS = "satzbausteine.progress.v1";
 const KEY_SETTINGS = "satzbausteine.settings.v1";
@@ -1854,13 +1854,14 @@ function finishSession(opts = {}) {
     ...GRADES.filter(g => session.grades[g]).map(g => h("span", {class: "d-" + g, style: "flex:" + session.grades[g], title: GRADE_LABELS[g] + ": " + session.grades[g]})));
   // Terminou a fila: o próximo passo vem do roteiro da Hoje (leitura, diário…), não um “volte amanhã” genérico.
   const next = !stopped && typeof hojeRoute === "function" ? hojeNext(hojeRoute(todayLoad()).filter(i => i.id !== "cards" || !i.done)) : null;
-  const nextBtn = next && next.id !== "cards"
-    ? h("button", {class: "primary", onclick: () => hojeGo(next.id)}, icon("play", 16), "Próximo: " + next.title + (next.time ? " · " + next.time : ""))
+  const nextBtn = next && (next.block || next.id !== "cards")
+    ? h("button", {class: "primary", onclick: () => hojeGo(next.id,next)}, icon("play", 16), "Próximo: " + next.title + (next.time ? " · " + next.time : ""))
     : null;
   const title = stopped ? "Treino pausado" : session.leech ? "Frases difíceis revisadas" : "Sessão concluída";
   const sub = stopped
     ? "Você fez " + sessionDoneText(reviews, session.intro) + ". " + (left === 1 ? "Falta 1 cartão" : "Faltam " + left + " cartões") + " desta sessão."
-    : next ? (next.id === "cards" ? "Ainda há cartões para hoje." : "Cartões feitos. Agora o roteiro segue com " + next.title.toLowerCase() + ".")
+    : next ? "Próximo passo · "+next.title+"."
+    : profPause()||intensiveToday()?.rest ? "Roteiro em pausa. Seu progresso está salvo."
     : streak() > 1 ? "Tudo feito por hoje. Sequência de " + streak() + " dias." : "Tudo feito por hoje.";
   const box = $("sessionDone");
   box.classList.toggle("paused", stopped);
@@ -1879,7 +1880,7 @@ function finishSession(opts = {}) {
     stopped ? null : h("p", {class: "muted", text: tomorrow ? "Amanhã: " + tomorrow + (tomorrow === 1 ? " revisão prevista." : " revisões previstas.") : "Nenhuma revisão prevista para amanhã."}),
     h("div", {class: "row center summary-actions"},
       stopped ? h("button", {id: "resumeSession", class: "primary", onclick: resumeSession}, icon("play", 16), "Continuar treino") : nextBtn,
-      !stopped && (!next || next.id === "cards") ? h("button", {class: "primary", onclick: () => startSession()}, "Outra sessão") : null,
+      !stopped && !profPause() && !intensiveToday()?.rest && !nextBtn && (!next || next.id === "cards") ? h("button", {class: "primary", onclick: () => startSession()}, "Outra sessão") : null,
       h("button", {onclick: () => showView("home")}, "Voltar ao início")));
   box.hidden = false;
   window.scrollTo({top: 0});
@@ -2719,6 +2720,7 @@ function sanitizeProgress(source) {
   if (practice.f432) result.practice.f432 = sanitizeF432(practice.f432);
   if (practice.reading) result.practice.reading = sanitizeReadingLog(practice.reading);
   if (practice.skills) result.practice.skills = compMerge(practice.skills);
+  if (practice.professor) result.practice.professor=profMerge(practice.professor);
   if (practice.intensive) result.practice.intensive = intensiveMerge(practice.intensive);
   if (practice.rex) result.practice.rex = rexState(practice.rex);
   if (practice.gram) result.practice.gram = sanitizeGram(practice.gram);
@@ -2805,6 +2807,8 @@ async function mergeIncoming(parsed, {settings: withSettings, force = false}) {
   if (incoming.practice.f432) progress.practice.f432 = mergeF432(progress.practice.f432, incoming.practice.f432);
   if (incoming.practice.reading) progress.practice.reading = mergeReadingLog(progress.practice.reading, incoming.practice.reading);
   if (incoming.practice.skills) progress.practice.skills = compMerge(progress.practice.skills, incoming.practice.skills);
+  const oldTeacher=JSON.stringify(progress.practice.professor);
+  if(incoming.practice.professor)progress.practice.professor=profMerge(progress.practice.professor,incoming.practice.professor);
   const oldIntensive=JSON.stringify(intensiveItems());
   if (incoming.practice.intensive) progress.practice.intensive = intensiveMerge(progress.practice.intensive,incoming.practice.intensive);
   if (incoming.practice.rex) progress.practice.rex = rexMerge(progress.practice.rex, incoming.practice.rex);
@@ -2821,7 +2825,7 @@ async function mergeIncoming(parsed, {settings: withSettings, force = false}) {
   saveProgress(changed);
   if (!await flushProgress()) throw new Error(WRITE_FAILED);
   if ((changed.length || writes.size) && !session.active) refreshAll();
-  else if (currentView==="home" && oldIntensive!==JSON.stringify(intensiveItems())) renderHome();
+  else if (currentView==="home" && (oldIntensive!==JSON.stringify(intensiveItems())||oldTeacher!==JSON.stringify(progress.practice.professor))) renderHome();
   if (incoming.practice.escrita && typeof escritaAfterMerge === "function") escritaAfterMerge();
   return changed.length;
 }

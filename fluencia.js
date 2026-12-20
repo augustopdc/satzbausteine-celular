@@ -119,6 +119,7 @@ function topSpelling(cats, n = 3) {
 function renderDiktatDiff(box, expected, typed) {
   const r = diktatReview(expected, typed), perfect = r.exact === r.words && !r.items.some(i => i.type === "extra");
   recordDiktat(r);
+  if(session.card)profRecord("ditado",session.card.id,1,perfect);
   const line = h("p", {class: "diff-line", lang: "de"});
   r.items.forEach((it, k) => {
     if (k) line.append(" ");
@@ -318,6 +319,7 @@ function revealSpeed() {
 function gradeSpeed(ok) {
   if (!speed.active || speed.phase !== "revealed") return;
   const card = speed.list[speed.i], ms = speed.onset;
+  profRecord("velocidade",card.id,2,!!ok);
   speed.results.push({id: card.id, ms, ok, pts: speedPoints(ok, ms)});
   speedData().lat[card.id] = ok && ms != null ? Math.round(ms) : SPEED_TIMEOUT_MS;
   speed.i++;
