@@ -169,6 +169,7 @@ function artRecord(item, r, now = Date.now()) {
   }
   s.at = now;
   data.items[item.noun] = s;
+  if(r.ok&&typeof r.pluralOk==="boolean")profRecord("plural",item.noun,3,r.pluralOk);
   saveProgress();
 }
 

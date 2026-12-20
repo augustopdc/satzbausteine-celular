@@ -6,7 +6,7 @@ function profMerge(...lists){
   const all=new Map();
   for(const rows of lists) for(const r of Array.isArray(rows)?rows:[]){
     if(!r || !Number.isSafeInteger(r.at)||r.at<=0||typeof r.id!=="string"||!r.id||r.id.length>100||
-      !["ditado","velocidade","simulado","pausa","retomar","cena","exercicio"].includes(r.kind)||
+      !["ditado","velocidade","simulado","pausa","retomar","cena","exercicio","rex","prova","plural","leitura","aula","molde","ativação"].includes(r.kind)||
       !Number.isInteger(r.area)||r.area<0||r.area>=PROF_AREAS.length||typeof r.ok!=="boolean")continue;
     const {kind,id,area,at,ok}=r,key=JSON.stringify([kind,id,at,area]);
     all.set(key,{kind,id,area,at,ok:ok&&all.get(key)?.ok!==false,ms:Math.min(600000,Math.max(0,Math.round(Number(r.ms)||0)))});
@@ -20,6 +20,15 @@ function profRecord(kind,id,area,ok,ms=0){
   if(kind==="simulado")progress.days[day]=(progress.days[day]||0)+1;
   saveProgress();
   if(typeof cloudSyncSoon==="function")cloudSyncSoon();
+}
+function profSelfCheck(anchor,kind,id){
+  $("profSelfCheck")?.remove();
+  const box=h("div",{class:"row",id:"profSelfCheck"},"Como foi falar sobre o tema?");
+  for(const [ok,label] of [[true,"Consegui sozinho"],[false,"Precisei de apoio"]])
+    box.append(h("button",{type:"button",class:"quiet small",onclick:()=>{
+      profRecord(kind,id,2,ok);box.remove();
+    }},label));
+  anchor.after(box);
 }
 function profTodayLog(){
   const start=dayStart(dateKey());
@@ -79,10 +88,30 @@ function profReviews(load,now=Date.now()){
 }
 function profMemory(now=Date.now()){
   const p=progress.practice||{}, list=[],cut=now-30*PROF_DAY;
-  const add=(area,at,ok,source,id,assisted=false)=>{
-    if(at>=cut && at<=now)list.push({area,at,ok,source,id,assisted});
+  const add=(area,at,ok,source,id,assisted=false,mode="",due=0)=>{
+    if(at>=cut && at<=now && typeof ok==="boolean")list.push({area,at,ok,source,id,assisted,mode,due});
   };
   for(const t of p.professor||[])if(!["pausa","retomar"].includes(t.kind))add(t.area,t.at,t.ok,t.kind,t.id);
+  for(const [id,x] of Object.entries(p.gram?.topics||{})){
+    if(x.r && !list.some(t=>t.source==="exercicio"&&t.id===id&&Math.abs(t.at-x.at)<1000))
+      add(3,x.at,x.r.endsWith("1"),"exercicio",id);
+  }
+  for(const [id,x] of Object.entries(p.bookWords?.items||{}))
+    if(!x.deleted&&x.w&&x.t!=="p"&&x.n)add(4,x.last,x.bx>0,"livros",id,false,"",x.due);
+  for(const key of ["words","rev"])for(const [id,x] of Object.entries(p.menschen?.[key]||{}))
+    if(x.n)add(key==="words"?4:3,x.at,x.b>0,"Menschen",id,false,key,x.due);
+  for(const s of p.conversa?.sessions||[]){
+    for(const k of ["game","innere","krimi"])if(s[k])add(2,s.at,s[k].solved,k,s[k].id);
+    if(s.mission?.total)add(2,s.at,s.mission.done===s.mission.total,"missão",s.topic);
+    if(s.fsp?.total)add(2,s.at,s.fsp.found===s.fsp.total,"anamnese",s.topic);
+    if(s.tutor?.moves)add(2,s.at,s.tutor.reparos===s.tutor.moves,"reparos",s.topic);
+  }
+  // Comparação individual de ritmo, sem atribuir nota de pronúncia.
+  for(const s of p.f432?.sessions||[]){
+    const r=s.rounds;
+    if(r?.length===3&&r.every(x=>x?.secs>0&&x.words>0))
+      add(2,s.at,f432Wpm(r[2])>=f432Wpm(r[0]),"ritmo 4/3/2",s.topic);
+  }
   for(const [id,x] of Object.entries(p.scenes||{}))add(2,x.at,x.last>=.8,"cena",id);
   for(const t of p.skills||[]){
     const task=COMP_TASKS.find(x=>x.id===t.id);
@@ -92,11 +121,22 @@ function profMemory(now=Date.now()){
   for(const t of p.gram?.tries||[])add(3,t.at,t.match,"improviso",t.id,t.help!=="solo");
   for(const t of gramMyErrors({since:cut}))if(!(p.gram?.fixed?.[t.key]?.at>=t.at))add(3,t.at,false,t.src,t.topics[0]);
   for(const [noun,x] of Object.entries(p.artigos?.items||{}))add(3,x.at,x.b>0,"artigos",noun);
-  for(const [id,x] of Object.entries(p.pronStat||{}))if(x.r) add(6,x.at,x.r.endsWith("1"),"sons",id);
+  for(const [id,x] of Object.entries(p.pronStat||{}))if(x.s||x.r) add(6,x.at,(x.s||x.r).endsWith("1"),"sons",id);
   for(const [id,c] of Object.entries(progress.cards))for(const mode of ["production","listening"]){
-    const x=c[mode]; if(x)add(mode==="production"?4:1,x.lastReviewed,!["again","hard"].includes(x.lastGrade),mode,id);
+    const x=c[mode]; if(x&&["good","easy","again","hard"].includes(x.lastGrade))add(mode==="production"?4:1,x.lastReviewed,["good","easy"].includes(x.lastGrade),mode,id);
   }
-  for(const t of intensiveItems())add(t.mode==="Artigos"?3:/escuta|ouvir|auditiva/i.test(t.mode)?1:4,t.at,t.ok,"BLITZ",t.de);
+  for(const t of intensiveLocal?.training||[])
+    add(t.area,t.at,t.ok,"BLITZ",t.mode+"/"+t.area,false,t.mode+(t.manual?" (autoavaliação)":""));
+  const blitz=new Map();
+  for(const t of [...intensiveLocal?.evidence||[],...intensiveItems()]){
+    const key=JSON.stringify([t.de,t.mode,t.at]);
+    if(blitz.has(key))continue;
+    blitz.set(key,true);
+    const area=/artigo|verbo|regência|plura/i.test(t.mode)?3:/escuta|ouvir|auditiva|ditado/i.test(t.mode)?1:/oral|fala|pronúncia/i.test(t.mode)?2:4;
+    // Repetir com a resposta ainda fresca não comprova retenção.
+    add(area,t.at,t.ok,"BLITZ",t.de,!!t.assisted||!!t.retry,t.mode);
+  
+  }
   return list.sort((a,b)=>b.at-a.at);
 }
 function profDiagnostics(rows){
@@ -106,26 +146,57 @@ function profDiagnostics(rows){
     return {name,i,n:sample.length,solo:sample.length-errors.length,errors,latest:sample[0]?.at||0};
   });
 }
-function profReinforcement(){
-  const now=Date.now(),start=dayStart(dateKey());
-  const rows=profMemory(now);
-  const candidates=rows.filter(x=>!x.ok && x.at>=now-7*PROF_DAY &&
-    !rows.some(y=>y.at>x.at&&y.ok&&y.source===x.source&&y.id===x.id));
+function profReinforcement(rows=profMemory(),now=Date.now()){
+  const start=dayStart(dateKey()), seen=new Set(), practiced=new Set();
+  // A memória chega em ordem decrescente. A última tentativa independente
+  // resolve apenas o mesmo item, fonte, área e modalidade.
+  const candidates=[];
+  for(const x of rows){
+    if(x.at<now-7*PROF_DAY)break;
+    const key=JSON.stringify([x.source,x.id,x.area,x.mode]);
+    if(x.source==="competência"&&x.at>=start)practiced.add(x.area);
+    if(seen.has(key))continue;
+    seen.add(key);
+    if(!x.ok||x.assisted)candidates.push(x);
+  }
   const areas=profDiagnostics(rows);
+  const recovered=new Map();
+  for(const t of rows)if(t.source==="competência"&&t.ok&&!t.assisted&&!recovered.has(t.area))recovered.set(t.area,t.at);
   const weight=x=>(areas[x.area].errors.length+1)/(areas[x.area].n+3)+Math.exp((x.at-now)/(3*PROF_DAY));
   candidates.sort((a,b)=>weight(b)-weight(a));
   for(const x of candidates){
+    if(x.source==="aula"&&x.at<start&&byId.has(x.id)&&!isHiddenCard(byId.get(x.id))&&!rows.some(t=>t.id===x.id&&t.source==="production"&&t.at>x.at))
+      return {action:"sentence",target:x.id,title:"Retomar uma frase da aula",meta:"Produção do Menschen"};
+    if(x.source==="livros" && x.due<=now && bwInfo().due)return {action:"book",title:"Revisar palavras da leitura",meta:"Há palavras difíceis que já voltaram para revisão"};
+    if(x.source==="Menschen"&&x.due<=now&&window.satzDesktop){
+      if(x.mode==="words"&&typeof msDueWords==="function"&&msDueWords().length)return {action:"words",title:"Revisar palavras do Menschen",meta:"Retomar vocabulário da aula"};
+      if(x.mode==="rev"&&typeof msMixDue==="function"&&msMixDue().length)return {action:"mix",title:"Revisar a aula",meta:"Retomar uma dificuldade do Menschen"};
+    }
+    if(x.source==="exercicio"&&GRAMMAR_BY_ID.has(x.id)&&x.at<start)
+      return {action:"topic",target:x.id,title:"Praticar gramática",meta:GRAMMAR_BY_ID.get(x.id).title};
     if(x.source==="cena" && x.at<start && SCENES.some(s=>s.id===x.id))return {action:"scene",target:x.id,title:"Retomar uma cena",meta:"Praticar suas falas em contexto"};
-    if(x.source==="simulado" && x.area<5 && !rows.some(t=>t.area===x.area&&t.at>x.at&&t.source==="competência"))
+    if(x.source==="simulado" && x.area<5 && !practiced.has(x.area) && !(recovered.get(x.area)>x.at))
       return {action:"skill",target:x.area,title:"Reforçar "+PROF_AREAS[x.area].toLowerCase(),meta:"Retomar uma dificuldade do simulado"};
-    if(x.source==="artigos" && progress.practice.artigos.items[x.id]?.due<=now)return {action:"art",title:"Praticar artigos",meta:"Substantivos que voltaram para revisão"};
+    if(x.source==="artigos" && progress.practice.artigos.items[x.id]?.due<=now&&artQueue().length)return {action:"art",title:"Praticar artigos",meta:"Substantivos que voltaram para revisão"};
     if(x.source==="sons" && x.at<start && PRON.some(t=>t.id===x.id))return {action:"pron",target:x.id,title:"Comparar sons",meta:"Retomar um contraste difícil"};
-    if(x.area===3 && GRAMMAR_BY_ID.has(x.id) && gramMyErrors().some(e=>e.topics.includes(x.id)))return {action:"fix",target:x.id,title:"Corrigir uma frase",meta:GRAMMAR_BY_ID.get(x.id).title};
+    if(x.area===3 && GRAMMAR_BY_ID.has(x.id) && gramMyErrors().some(e=>e.topics.includes(x.id)&&!gramFixed(e.key)))return {action:"fix",target:x.id,title:"Corrigir uma frase",meta:GRAMMAR_BY_ID.get(x.id).title};
     if(["ditado","velocidade"].includes(x.source)&&x.at<start&&byId.has(x.id)&&!isHiddenCard(byId.get(x.id)))return {action:x.source,target:x.id,title:"Retomar uma frase",meta:x.source==="ditado"?"Ouvir e escrever":"Recuperar em voz alta"};
-    if(x.source==="BLITZ"&&!rows.some(t=>t.source==="BLITZ"&&t.at>=start&&t.ok&&t.id===x.id)&&!intensiveItems().some(i=>i.mode==="Produção rápida"&&i.at>=start))return {action:"quick",title:"Produção rápida",meta:"Recuperar palavras difíceis"};
+    if(x.source==="BLITZ"){
+      if(x.mode==="Escrita"&&rows.some(t=>t.source==="BLITZ"&&t.mode==="Produção rápida"&&t.id===x.id&&t.ok&&t.at>x.at))continue;
+      if(["Escrita","Produção rápida"].includes(x.mode)&&intensiveItems().some(t=>t.de===x.id&&t.mode===x.mode)&&
+        !rows.some(t=>t.source==="BLITZ"&&t.mode==="Produção rápida"&&(t.at>=start||t.id===x.id&&t.ok&&t.at>x.at)))
+        return {action:"quick",target:x.id,title:"Produção rápida",meta:"Recuperar uma palavra difícil do BLITZ"};
+      if(x.mode==="Artigos"&&x.at<start&&artQueue().length&&!rows.some(t=>t.source==="artigos"&&t.at>=start))
+        return {action:"art",title:"Praticar artigos",meta:"Reforçar o gênero depois do BLITZ"};
+    }
+    if(x.area===5&&!hojeDiaryDone())return {action:"write",title:"Escrever o diário",meta:"Retomar a escrita com três frases"};
+    if(x.area<5&&!practiced.has(x.area)&&x.at<start&&
+      !["artigos","livros","Menschen","cena","ditado","velocidade","simulado","exercicio","improviso"].includes(x.source)&&
+      !(recovered.get(x.area)>x.at))
+      return {action:"skill",target:x.area,title:"Reforçar "+PROF_AREAS[x.area].toLowerCase(),meta:"Reforço sugerido por "+({production:"produção de frases",listening:"escuta",innere:"plantão clínico",game:"jogo de diagnóstico",krimi:"investigação"}[x.source]||x.source)+(x.mode?" · "+x.mode:"")};
   }
-  if(candidates.some(x=>x.area===5)&&!hojeDiaryDone())return {action:"write",title:"Escrever o diário",meta:"Retomar a escrita com três frases"};
-  if(candidates.some(x=>x.area===3) && !(progress.practice.gram?.tries||[]).some(t=>t.at>=start))return {action:"focus",title:"Improvisar uma frase",meta:"Praticar gramática em contexto"};
+
+  if(candidates.some(x=>x.source==="improviso") && !(progress.practice.gram?.tries||[]).some(t=>t.at>=start))return {action:"focus",title:"Improvisar uma frase",meta:"Praticar gramática em contexto"};
   return null;
 }
 function profPlan(items,load){
@@ -156,13 +227,23 @@ function profPlan(items,load){
       items=[item,...items.filter(x=>x!==item)];
     }
   }
-  if(!rest&&!info?.fatigue&&mins>=2&&!first){
-    const task=profReinforcement();
-    if(task?.action==="write")items.unshift(...items.splice(items.findIndex(x=>x.id==="diary"),1));
+  let priority=false;
+  if(!rest&&!info?.fatigue&&mins>=2){
+    const rows=profMemory(),task=profReinforcement(rows);
+    // Após um bloco de revisão, intercalar um reforço. Uma tentativa no
+    // reforço devolve a prioridade à fila, mesmo quando houve erro.
+    const last=rows[0];
+    const review=last&&(last.source==="production"||last.source==="listening"||
+      last.source==="BLITZ"&&info?.evidence?.some(t=>t.review&&t.at===last.at&&t.mode===last.mode));
+    priority=!!task&&(!first||first.due>Date.now()||review&&last.at>=dayStart(dateKey()));
+    if(task?.action==="write"||task?.action==="book"){
+      const index=items.findIndex(x=>x.id===(task.action==="write"?"diary":"bookwords"));
+      if(index>=0)items.splice(priority?0:1,0,...items.splice(index,1));
+    }
     else if(task)extra.push({...task,id:"prof",min:2,time:"~2 min",done:false});
-    else if([0,6].includes(new Date().getDay()) && !examComplete())extra.push({id:"prof",action:"exam",min:2,time:"~2 min",done:false,title:"Simulado semanal",meta:"Próxima tarefa do simulado"});
+    else if(!first&&[0,6].includes(new Date().getDay()) && !examComplete())extra.push({id:"prof",action:"exam",min:2,time:"~2 min",done:false,title:"Simulado semanal",meta:"Próxima tarefa do simulado"});
   }
-  items.splice(first?1:0,0,...extra);
+  items.splice(first&&!priority?1:0,0,...extra);
   let available=info?.fatigue?mins:left;
   for(const x of items)if(!x.done&&!x.optional){
     if(x.min>available)x.optional=true;
@@ -184,13 +265,20 @@ function profGo(item){
     case "resume":return window.satzDesktop?window.satzDesktop.blitzBatch([],true).catch(()=>setStatus("Não foi possível retomar o BLITZ.","error")):blitzWebOpen(false,"","",[],true);
     case "scene":showView("scenes");return openScene(item.target,false);
     case "skill":return compOpen(item.target);
-    case "quick":return intensiveDrill();
+    case "quick":return intensiveDrill(item.target);
+    case "words":showView("menschen");return msOpenReview();
+    case "mix":showView("menschen");return msOpenMix();
+    case "topic":showView("grammar");return exItems("type",item.target).length>=3?startExercise("type",item.target):openGrammarDialog(item.target);
     case "exam":return examOpen();
     case "art":showView("artigos");return artStart();
     case "pron":showView("pron");return showPronPairs(item.target);
     case "fix":showView("grammar");return startGramFix(item.target);
     case "focus":return motorOpen();
-    case "ditado":case "velocidade":
+    case "sentence":showView("practice");setSessionMode("production");return startSession({custom:[item.target]});
+    case "velocidade":
+      if(canRecord()){showView("practice");return startSpeedRound([byId.get(item.target)]);}
+      // Sem microfone ainda é possível recuperar a frase.
+    case "ditado":
       showView("practice");setSessionMode(item.action==="ditado"?"dictation":"production");return startSession({custom:[item.target]});
   }
 }
@@ -199,8 +287,9 @@ function profReport(){
   const report=h("details",{},h("summary",{text:"Professor · últimos 30 dias"}),
     h("p",{class:"muted",text:"Até 30 registros por área. Inclui autoavaliações e dificuldades detectadas. A contagem não estima seu nível no CEFR."}));
   for(const a of areas){
+    const origins=[...new Set(a.errors.map(x=>x.source==="BLITZ"?"BLITZ · "+x.mode:({production:"produção",listening:"escuta",game:"diagnóstico",innere:"plantão",krimi:"investigação"}[x.source]||x.source)))];
     const detail=a.n?a.solo+" sem dificuldade ou apoio em "+a.n+" registros":"Sem evidência recente";
-    report.append(h("p",{},h("strong",{text:a.name+" · "}),detail));
+    report.append(h("p",{},h("strong",{text:a.name+" · "}),detail,origins.length?h("small",{class:"muted",text:" · Rever: "+origins.slice(0,3).join(", ")}):null));
   }
   const weeks=[...new Set((progress.practice.professor||[]).filter(r=>r.kind==="simulado").map(r=>r.id.split("/").slice(0,2).join("/")))];
   for(const key of weeks.slice(0,8)){
@@ -230,7 +319,7 @@ function profHome(items,next,resume){
     next?.action==="resume"?"Seu bloco do BLITZ ainda está aberto. Vamos continuar de onde você parou.":
     next?.block?"Comparei as revisões do Satz e do BLITZ pela última tentativa, pela estabilidade e pelo atraso. O bloco começa pelo item com maior risco de esquecimento.":
     next?.action==="exam"?"O fim de semana é uma oportunidade de praticar as seis áreas sem as pistas do treino.":
-    next?.action?"A atividade retoma uma dificuldade dos últimos sete dias.":
+    next?.action?next.meta+". A recomendação considera os últimos sete dias.":
     next?.id==="diary"?"Escrever três frases ajuda a recuperar o que você aprendeu hoje.":
     next?.id==="reading"?"A leitura com áudio põe o vocabulário do treino em contexto.":
     next?.id==="bookwords"?"Há palavras guardadas na leitura que chegaram à data de revisão.":

@@ -585,11 +585,13 @@ function checkPractice(it, spoken) {
   if (bp.kind === "ditado") {
     const r = renderDiktatDiff(box, it.text, typed);
     const ok = r.exact === r.words && !r.items.some(x => x.type === "extra");
-    if (ok) bp.score++;
+    profRecord("leitura",bp.kind,1,ok);
+    if(ok) bp.score++;
     box.append(it.pt ? h("p", {class: "muted small-text", text: it.pt}) : "", h("div", {class: "row"}, hear, next));
   } else if (bp.kind === "lacuna") {
     const issues = spellingIssues(it.gap.word, typed.split(/\s+/)[0] || ""), ok = !issues.length || (issues.length === 1 && issues[0] === "caps");
-    if (ok) bp.score++;
+    profRecord("leitura",bp.kind,4,ok);
+    if(ok) bp.score++;
     fill(box, h("p", {class: ok ? "fb-ok" : "fb-bad", text: ok ? (issues.length ? "Isso! (atenção à maiúscula)" : "Isso!") : "A palavra é:"}),
       h("p", {class: "bp-prompt", lang: "de"}, ...markWord(it.text, it.gap.word)),
       h("p", {class: "small-text", text: (it.gap.lema ? it.gap.lema + " — " : "") + it.gap.pt}),
@@ -598,7 +600,8 @@ function checkPractice(it, spoken) {
     if (reading.starts[it.i] != null) playSentence(it.i);
   } else {
     const {line, pct} = diffLine(it.text, typed), ok = pct >= .8;
-    if (ok) bp.score++;
+    profRecord("leitura",bp.kind,bp.kind==="sombra"?2:5,ok);
+    if(ok) bp.score++;
     fill(box,
       h("div", {class: "diff-head"}, h("span", {text: bp.kind === "sombra" ? "O que o app ouviu, comparado com o livro" : "Comparado com o livro"}),
         h("span", {class: "diff-score " + (ok ? "ok" : "partial"), text: Math.max(0, Math.round(pct * 100)) + "% das palavras"})),

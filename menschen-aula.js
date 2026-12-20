@@ -522,6 +522,7 @@ function msPhProduzir(l, p) {
     let grade = !typed ? "no" : d.pct >= .85 ? "ok" : d.pct >= .6 ? "quase" : "no";
     if (grade === "ok" && ltErr.some(m => m.cat === "GRAMMAR")) grade = "quase";
     pr.n++; if (grade === "ok") pr.ok++;
+    profRecord("aula",c.id,4,grade==="ok");
     pr.done.push(c.id);
     P.busy = false;
     P.res = {grade, typed, d, lt: ltErr};
@@ -546,7 +547,7 @@ function msPhProduzir(l, p) {
         h("button", {class: "primary", type: "button", onclick: next}, "Próxima", h("kbd", null, "Enter")),
         h("button", {class: "small", type: "button", onclick: () => speakCard(c)}, iconText("volume", "Ouvir")),
         r.grade !== "ok" && r.typed ? h("button", {class: "quiet small", type: "button", onclick: e => {
-          e.currentTarget.remove(); pr.ok++; r.grade = "ok"; toast("Contei como certo.", "success");
+          e.currentTarget.remove(); pr.ok++; r.grade = "ok"; profRecord("aula",c.id,4,true); toast("Contei como certo.", "success");
         }}, "A minha versão também está certa") : null)) : null);
 }
 function msProdEnd(l, p) {

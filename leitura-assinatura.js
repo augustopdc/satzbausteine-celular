@@ -289,6 +289,7 @@ async function rdImitate(i) {
   if (token !== reading.shadowToken) return;
   if (!text) { reading.shadow = {i, state: "empty"}; rdShadowRender(); return; }
   const r = diffLine(reading.order[i].text, text);
+  profRecord("leitura","imitação",2,r.pct>=.85);
   reading.shadow = {i, state: "done", text, pct: Math.max(0, r.pct)};
   rdShadowRender();
 }

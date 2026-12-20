@@ -4,7 +4,7 @@ function blitzSummary(d, now = Date.now()) {
   const today = new Date(now).toLocaleDateString("sv-SE",{timeZone:d.prefs.zone});
   const days = {}, modes = new Map(), latest = new Map(), bank = new Map(d.bank.map(w=>[w.id,w]));
   const day = key => days[key] ||= {n:0,ms:0};
-  const recent = [];
+  const recent = [], evidence=[];
   for (const e of d.events) {
     if (!/^\d{4}-\d\d-\d\d$/.test(e.day)) continue;
     const s = day(e.day);
@@ -17,6 +17,8 @@ function blitzSummary(d, now = Date.now()) {
     modes.set(e.m,m);
     const w = bank.get(e.id);
     if (!w || !/^(Original BLITZ|Wiktionary DE)/.test(w.source)) continue;
+    if(e.time>=now-30*86400000 && e.time<=now && typeof e.ok==="boolean")
+      evidence.push({de:w.de,at:e.time,mode:e.m,ok:e.ok&&!e.help,assisted:!!e.help,retry:!!e.retry,review:!!e.review});
     const key = JSON.stringify([w.id,e.m]);
     if ((latest.get(key)?.at || 0) < e.time)
       latest.set(key,{de:w.de,pt:w.pt,at:e.time,mode:e.m,ok:!!e.ok && !e.help});
@@ -26,6 +28,23 @@ function blitzSummary(d, now = Date.now()) {
     const ms = (r.elapsed||[]).reduce((sum,t)=>sum+Math.max(0,Number(t)||0)*1000,0);
     if(ms) day(k).ms = Math.max(day(k).ms,ms);
   }
+  // Mesma ordem das seis competências do Campus. Não exportar falas,
+  // tópicos, mensagens, anotações ou conteúdo dos testes.
+  const training=[],skills=[0,3,1,2,5,2];
+  function result(mode,area,score,at,manual=false){
+    if(!Number.isInteger(area)||!Number.isFinite(score)||score<0||score>100||
+      !Number.isSafeInteger(at)||at>now||at<now-30*86400000)return;
+    training.push({mode,area,at,ok:score>=80,manual});
+  }
+  for(const x of Array.isArray(d.oral)?d.oral:[]){
+    if(!["Consegui","Rever"].includes(x?.v))continue;
+    const mode=["Satzbau","Berlin","Der Professor"].includes(x.mode)?x.mode:"Fala";
+    result(mode,mode==="Satzbau"?3:2,x.v==="Consegui"?100:0,x.time,true);
+  }
+  for(const x of Array.isArray(d.campus?.log)?d.campus.log:[])
+    if(x&&Number.isInteger(x.skill))result("Campus",skills[x.skill],x.score,x.when,!!x.manual);
+  for(const x of Array.isArray(d.stadt?.log)?d.stadt.log:[])
+    if(x&&Number.isInteger(x.skill))result("Berlim",x.kind==="Conversa"?(x.spoken?2:5):skills[x.skill],x.score,x.time);
   const r = d.routine?.days?.[today] || {};
   const index = Array.from({length:8},(_,i)=>i).find(i=>!r.done?.[i]);
   const last = recent.slice(-6);
@@ -36,7 +55,7 @@ function blitzSummary(d, now = Date.now()) {
     reviews.push({id:row.id,m:row.m,mode:"blitz",text:w.de,skill:row.m==="Escrita"?"production":row.m,
       due:Date.parse(record.due),lastReviewed:Date.parse(record.last_review),stability:record.stability,again:!!row.again});
   }
-  return {reviews,paused:!!(d.s?.q && d.s.i<d.s.q.length),today,days,modes:[...modes.values()],items:[...latest.values()].sort((a,b)=>b.at-a.at).slice(0,120),
+  return {training:training.sort((a,b)=>b.at-a.at).slice(0,1500),evidence:evidence.sort((a,b)=>b.at-a.at).slice(0,1500),reviews,paused:!!(d.s?.q && d.s.i<d.s.q.length),today,days,modes:[...modes.values()],items:[...latest.values()].sort((a,b)=>b.at-a.at).slice(0,120),
     rest:!!r.rest, fatigue:last.length===6 && last.filter(e=>!e.ok).length>=4 && last.filter(e=>e.ms>10000).length>=3,
     remaining:index===undefined?0:Math.max(1,Math.ceil((r.targets?.[index]||5)-(r.elapsed?.[index]||0)/60)),
     day:r.done?.filter(Boolean).length||0, known:new Set(d.events.map(e=>e.id)).size,

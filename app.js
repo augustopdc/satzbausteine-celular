@@ -2034,6 +2034,7 @@ function markVariation() {
   renderVariations();
   if (templateVariation === 3) {
     $("markVariation").disabled = true;
+    profRecord("molde",templateCard.id,2,$("templateExample").hidden);
     showTemplateExample("Três variações concluídas. Compare com a frase do catálogo ou sorteie outro molde.");
     progress.days[dateKey()] = Number(progress.days[dateKey()] || 0) + 1;
     saveProgress();
@@ -2054,6 +2055,7 @@ function showTemplateExample(lead) {
 // ---------- Ativação ----------
 function shuffled(items) { const a = items.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function startActivation() {
+  $("profSelfCheck")?.remove();
   const learned = cards.filter(c => tag(c, "Modus") === "Produktion" && modeProgress(c.id, "production") && modeProgress(c.id, "production").lastGrade !== "again");
   if (learned.length < 10) { setStatus("A ativação precisa de 10 frases de produção já acertadas. Você tem " + learned.length + ".", "error"); return; }
   activationRound++;
@@ -2089,6 +2091,7 @@ async function copyActivation() {
 function finishActivation() {
   if (!activationCards.length || $("finishActivation").disabled) return;
   $("finishActivation").disabled = true;
+  profSelfCheck($("finishActivation"),"ativação",activationCards[0].id);
   progress.days[dateKey()] = Number(progress.days[dateKey()] || 0) + 1;
   saveProgress();
   renderHome();
@@ -2231,12 +2234,20 @@ function finishExam(byTime = false) {
   }
   const list = h("ul", {class: "checklist"});
   const total = CHECKS[activeExam.kind].length, score = $("examScore");
+  // Só uma autoavaliação explícita gera evidência, nunca o estado inicial das caixas.
+  const evaluate=h("button",{type:"button",class:"quiet",onclick:()=>{
+    const n=list.querySelectorAll("input:checked").length;
+    profRecord("prova",activeExam.id,type==="written"?5:2,n===total);
+    evaluate.disabled=true;
+    evaluate.textContent="Autoavaliação registrada";
+    list.querySelectorAll("input").forEach(el=>el.disabled=true);
+  }},"Registrar autoavaliação");
   const update = () => { const n = list.querySelectorAll("input:checked").length; score.textContent = n + " de " + total + " itens cumpridos"; };
   for (const item of CHECKS[activeExam.kind]) {
     const input = h("input", {type: "checkbox", onchange: update});
     list.append(h("li", null, h("label", null, input, h("span", {text: item}))));
   }
-  $("examChecklist").replaceChildren(list);
+  $("examChecklist").replaceChildren(list,evaluate);
   update();
   examLinkedPage = 0;
   renderExamLinked();
@@ -2807,9 +2818,9 @@ async function mergeIncoming(parsed, {settings: withSettings, force = false}) {
   if (incoming.practice.f432) progress.practice.f432 = mergeF432(progress.practice.f432, incoming.practice.f432);
   if (incoming.practice.reading) progress.practice.reading = mergeReadingLog(progress.practice.reading, incoming.practice.reading);
   if (incoming.practice.skills) progress.practice.skills = compMerge(progress.practice.skills, incoming.practice.skills);
-  const oldTeacher=JSON.stringify(progress.practice.professor);
+
   if(incoming.practice.professor)progress.practice.professor=profMerge(progress.practice.professor,incoming.practice.professor);
-  const oldIntensive=JSON.stringify(intensiveItems());
+
   if (incoming.practice.intensive) progress.practice.intensive = intensiveMerge(progress.practice.intensive,incoming.practice.intensive);
   if (incoming.practice.rex) progress.practice.rex = rexMerge(progress.practice.rex, incoming.practice.rex);
   if (incoming.practice.gram) progress.practice.gram = mergeGram(progress.practice.gram, incoming.practice.gram);
@@ -2825,7 +2836,7 @@ async function mergeIncoming(parsed, {settings: withSettings, force = false}) {
   saveProgress(changed);
   if (!await flushProgress()) throw new Error(WRITE_FAILED);
   if ((changed.length || writes.size) && !session.active) refreshAll();
-  else if (currentView==="home" && (oldIntensive!==JSON.stringify(intensiveItems())||oldTeacher!==JSON.stringify(progress.practice.professor))) renderHome();
+  else if (currentView==="home" && !session.active && $("homeRoute")) renderHome();
   if (incoming.practice.escrita && typeof escritaAfterMerge === "function") escritaAfterMerge();
   return changed.length;
 }

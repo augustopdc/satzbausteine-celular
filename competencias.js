@@ -163,7 +163,7 @@ function compOpen(area=null) {
     answer.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)check.click();};
     if(!oral&&!audio)answer.focus();
   }
-  dlg.onclose=()=>{stopAudio();dlg.remove();};
+  dlg.onclose=()=>{stopAudio();dlg.remove();if(currentView==="home")renderHome();};
   document.body.append(dlg);home();dlg.showModal();
   if(Number.isInteger(area)&&area>=0&&area<5){
     const task=compNext(level,area,rows());

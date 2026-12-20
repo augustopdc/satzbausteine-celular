@@ -246,6 +246,7 @@ function rexOpen() {
           return;
         }
         if (!save(n)) return;
+        profRecord("rex",key,5,!help);
         safeWrite(REX_DRAFT,null);
         render();
       };

@@ -86,11 +86,13 @@ function intensiveOpen(catalog=false) {
   if(intensiveLocal) return window.satzDesktop.blitzOpen(catalog).catch(()=>setStatus("Não foi possível abrir o BLITZ.","error"));
   intensiveDrill();
 }
-function intensiveDrill() {
+function intensiveDrill(target) {
   const rows=intensiveItems(), last=new Map();
   for(const r of rows) if(!last.has(r.de)) last.set(r.de,r);
+  const focus=rows.find(t=>t.de===target&&["Escrita","Produção rápida"].includes(t.mode));
+  if(focus)last.set(target,focus);
   const queue=[...last.values()].filter(r=>r.mode!=="Produção rápida"||dateKey(new Date(r.at))!==dateKey())
-    .sort((a,b)=>Number(a.ok)-Number(b.ok)).slice(0,5);
+    .sort((a,b)=>Number(b.de===target)-Number(a.de===target)||Number(a.ok)-Number(b.ok)).slice(0,5);
   const dlg=h("dialog",{class:"grammar-dialog","aria-label":"Produção rápida"});
   const close=h("button",{class:"quiet",onclick:()=>dlg.close()},"Fechar");
   function next(){
