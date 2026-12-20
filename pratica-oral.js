@@ -69,7 +69,7 @@ function renderSceneGroups(box) {
   const groups = [["Curso A1", course(0, NW_A2_BASE), where],
     ["Curso A2", course(NW_A2_BASE, 99), where],
     ...LEVELS.map(level => ["Nível " + level, SCENES.filter(s => s.level === level && sceneChapter(s) === null)])]
-    .map(([t, list, ex]) => [t, list.filter(sceneMatches), ex]).filter(([, list]) => list.length);
+    .map(([t, list, ex]) => [t, list.filter(s => (filtering || s !== suggested) && sceneMatches(s)), ex]).filter(([, list]) => list.length);
   const cardOf = (s, big) => {
     const st = sceneStats(s.id), mine = s.lines.filter(l => l[0] === "m").length;
     const sc = sceneChapter(s), open = () => { scene.heroCard = card; sceneSheet(s, mine); };
@@ -78,7 +78,7 @@ function renderSceneGroups(box) {
         st ? h("span", {class: "status s-learned", text: "Melhor: " + Math.round(st.best * 100) + "%"}) : s === suggested ? h("span", {class: "status s-next", text: "Sugerida"}) : null),
       h("h3", {text: s.title}),
       h("p", {class: "muted small-text", text: big ? s.setting : s.other.name}),
-      big ? h("div", {class: "row"}, h("button", {class: "primary", type: "button", onclick: e => { e.stopPropagation(); scene.heroCard = card; openScene(s.id, false); }}, "Praticar agora"), h("span", {class: "muted small-text", text: "Você faz as " + mine + " falas suas, com " + s.other.name + "."})) : null);
+      big ? h("div", {class: "row"}, h("button", {class: "primary", type: "button", onclick: e => { e.stopPropagation(); scene.heroCard = card; openScene(s.id, false); }}, "Praticar agora"), h("span", {class: "muted small-text", text: plural(mine, "fala", "falas") + " com " + s.other.name + "."})) : null);
     card.addEventListener("keydown", e => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } });
     return card;
   };

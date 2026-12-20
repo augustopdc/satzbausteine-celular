@@ -97,18 +97,18 @@ function gramEscritaItems(t) {
   return out;
 }
 /* Todos os seus erros com tópico, do mais novo para o mais antigo, sem repetir a mesma correção. */
-function gramMyErrors() {
+function gramMyErrors({history = false, since = 0} = {}) {
   const p = progress.practice || {}, out = [], seen = new Set();
   const push = x => {
     if (!x.topics.length || !x.errado || gramErrNorm(x.errado) === gramErrNorm(x.certo)) return;
     x.key = gramErrKey(x.errado, x.certo);
-    if (seen.has(x.key)) return;
+    if (!history && seen.has(x.key)) return;
     seen.add(x.key);
     out.push(x);
   };
-  for (const s of ((p.conversa || {}).sessions || [])) for (const e of s.errors || []) if (e.tipo !== "microfone")
+  for (const s of ((p.conversa || {}).sessions || [])) if (!since || s.at >= since) for (const e of s.errors || []) if (e.tipo !== "microfone")
     push({at: s.at, src: s.fsp ? "Anamnese" : "Conversa", errado: e.errado, certo: e.certo, explicacao: e.explicacao, topics: gramErrTopics(e.errado, e.certo)});
-  for (const t of Object.values((p.escrita || {}).texts || {})) if (!t.deleted) gramEscritaItems(t).forEach(push);
+  for (const t of Object.values((p.escrita || {}).texts || {})) if (!t.deleted && (!since || (t.fb?.at || t.at) >= since)) gramEscritaItems(t).forEach(push);
   return out.sort((a, b) => b.at - a.at);
 }
 /* Reescrita certa conta como consertada: sai do selo e da fila do “5 minutos”, mas continua na lista do tópico. */

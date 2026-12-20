@@ -3,7 +3,7 @@
    - App: na instalação, guarda o index.html e tudo o que ele carrega (lido do próprio index.html, sem lista para manter).
      A versão abaixo é trocada pelo script de publicação; versão nova = cache novo, e o antigo é apagado.
    - Áudio: guardado conforme toca ou é baixado antes pela página (celular.js), num cache que sobrevive às atualizações. */
-const VERSION = "614d3bb7c54a";
+const VERSION = "73e401b170bf";
 const APP_CACHE = "satz-app-" + VERSION;
 const AUDIO_CACHE = "satz-audio";
 const AUDIO_PATH = /\/(audio-charon|audio-otto|audio-helmut|audio-mila|audio-lisa|audio-elisabeth|audio-cenas|audio-katja|audio|audio-pronuncia|audio-gramatica)\/[^/]+\.mp3$/;
@@ -12,7 +12,7 @@ async function appFiles() {
   const html = await (await fetch("index.html", {cache: "no-store"})).text();
   const refs = [...html.matchAll(/(?:src|href)="([^":#?]+\.(?:js|css|png|webmanifest|woff2))"/g)].map(m => m[1]);
   // O worker do otimizador e os ícones do manifesto não aparecem no index.html.
-  return ["./", "index.html", "optimizer-worker.js", "icon-192.png", "icon-512.png", ...new Set(refs)];
+  return ["./", "blitz/index.html","blitz/module.js","blitz/skin.css","index.html", "optimizer-worker.js", "icon-192.png", "icon-512.png", ...new Set(refs)];
 }
 /* O Safari do iPhone pede o áudio em pedaços (Range) e não toca uma resposta inteira vinda do cache. */
 async function partial(res, range) {

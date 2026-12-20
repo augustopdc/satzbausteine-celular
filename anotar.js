@@ -46,16 +46,25 @@ const ANNOT_W_SCHEMA = {type: "object", properties: {itens: {type: "array", item
   forma: {type: "string"}, lema: {type: "string"}, classe: {type: "string"}, significado: {type: "string"}, obs: {type: "string"}},
   required: ["forma", "lema", "classe", "significado", "obs"]}}}, required: ["itens"]};
 const ANNOT_C_SCHEMA = {type: "object", properties: {resumo: {type: "string"}}, required: ["resumo"]};
+// Uma frase isolada não comprova regularidade. Também filtra notas antigas ao exibir.
+function annotCheckedTip(text, tip) {
+  if (!tip || !/\b(?:ir)?regular(?:es)?\b/i.test(tip)) return tip || "";
+  if (/\bschläft\b/i.test(text)) return "Em schläft, o a de schlafen muda para ä na terceira pessoa do singular.";
+  if (/\bschläfst\b/i.test(text)) return "Com du, schlafen muda de a para ä na forma schläfst.";
+  return "";
+}
 async function annotSentences(batch, prev) {
   const sys = "You annotate a German book for Luiz, a Brazilian learner (level " + convLevel() + "). For each numbered sentence give:\n"
     + "- pt: a natural Brazilian Portuguese translation (translate the meaning in context, not word by word);\n"
-    + "- g: ONE short note in Brazilian Portuguese about the most useful grammar point or idiom that is literally in the sentence. Only write it if you are sure it is correct; otherwise use an empty string. Name tenses exactly: \"hatte\", \"stand\", \"bat\" are Präteritum; \"war geworden\" is Plusquamperfekt; only \"hat/ist + Partizip II\" is Perfekt.\n"
+    + "- g: ONE short note in Brazilian Portuguese about the most useful grammar point or idiom that is literally in the sentence. Avoid classifying verbs as regular or irregular. Only write it if you are sure it is correct; otherwise use an empty string. Name tenses exactly: \"hatte\", \"stand\", \"bat\" are Präteritum; \"war geworden\" is Plusquamperfekt; only \"hat/ist + Partizip II\" is Perfekt.\n"
     + "- t: up to 3 grammar topic ids that clearly occur in the sentence, from this list only: " + annotTopicList() + ". Use \"perfekt\" only for a real Perfekt (hat/ist + Partizip II); an empty list is fine.\n"
     + "Keep the numbering. Answer as JSON.";
   const user = (prev ? "Previous sentence (context only): " + prev + "\n\n" : "") + batch.map((s, i) => (i + 1) + ". " + s.text).join("\n");
   const r = await window.satzDesktop.convChat([{role: "system", content: sys}, {role: "user", content: user}], {kind: "annot-s", temperature: .2, maxTokens: 250 * batch.length, schema: ANNOT_S_SCHEMA()});
   const j = parseLooseJson(r.text);
-  return j && Array.isArray(j.itens) ? j.itens : [];
+  return j && Array.isArray(j.itens) ? j.itens.filter(it => it && batch[it.n - 1]).map(it => ({
+    ...it, g: annotCheckedTip(batch[it.n - 1].text, it.g)
+  })) : [];
 }
 /* Palavras com a frase de exemplo e a tradução dela (ajuda a acertar o sentido de palavras com vários significados). */
 async function annotWords(batch, notesS) {

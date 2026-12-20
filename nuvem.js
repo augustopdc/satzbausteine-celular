@@ -39,14 +39,18 @@ async function cloudCall(method, body = null, accept = "") {
     return r;
   }
 }
-async function cloudCallOnce(method, body = null, accept = "") {
+async function cloudCallOnce(method, body = null, accept = "", blitz=false) {
   if (!cloudWeb()) {
     const r = await window.satzDesktop.cloudRequest(method, body, accept);
     return {status: r.status, bytes: b64ToBytes(r.b64)};
   }
   const c = cloudWebConfig();
   if (!c) throw new Error("Sincronização com o GitHub não configurada.");
-  const r = await fetch(cloudApiBase() + "/repos/" + c.repo + "/contents/" + CLOUD_FILE, {method, cache: "no-store",
+  if(blitz && method==="PUT"){
+    const check=await fetch(cloudApiBase()+"/repos/"+c.repo,{cache:"no-store",headers:{Authorization:"Bearer "+c.token}});
+    if(!check.ok || (await check.json()).private!==true)throw Error("O BLITZ exige um repositório privado.");
+  }
+  const r = await fetch(cloudApiBase() + "/repos/" + c.repo + "/contents/" + (blitz?BLITZ_REMOTE:CLOUD_FILE), {method, cache: "no-store",
     headers: {"Authorization": "Bearer " + c.token, "Accept": accept || "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(body ? {"Content-Type": "application/json"} : {})},
     body: body || undefined});
   return {status: r.status, bytes: new Uint8Array(await r.arrayBuffer())};
@@ -103,11 +107,13 @@ async function cloudSync({quiet = true, force = false} = {}) {
       else if (put.status !== 409 && put.status !== 422) throw new Error(cloudHttpError(put.status));
     }
     if (!ok) throw new Error("O outro aparelho estava sincronizando ao mesmo tempo. Tente de novo.");
+    await blitzSync();
     cloud.last = Date.now(); cloud.error = "";
     safeWrite(CLOUD_LAST, cloud.last);
     if (hasAnyProgress() && $("restoreOffer")) $("restoreOffer").hidden = true;
     if (!quiet) setStatus("Progresso sincronizado com o GitHub.", "success");
   } catch (e) {
+    ok=false;
     cloud.error = e.message || String(e);
     reportError("nuvem", cloud.error, e.stack);
     if (!quiet) setStatus("Não foi possível sincronizar: " + cloud.error, "error");

@@ -102,7 +102,7 @@ function offlineInit() {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (reloading || !hadController) return;
-    if (session.active) { toast("Há uma versão nova do app. Ela entra quando você terminar o treino.", "info"); return; }
+    if (session.active || blitzWebFrame) { toast("Há uma versão nova do app. Ela entra quando você terminar o treino.", "info"); return; }
     reloading = true; location.reload();
   });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => { offline.persisted = ok; }).catch(() => {});

@@ -130,14 +130,13 @@ function renderMinhas() {
   source.addEventListener("change", () => { settings.mineSource = source.value; saveSettings(); });
   const pending = mine.drafts.length;
   fill($("mineAdd"),
-    h("h2", {text: "Adicionar frases"}),
-    h("p", {class: "muted small-text", text: "Frases da aula, de séries, de livros ou do dia a dia (a “mineração de frases” do Refold). A parceira de conversa preenche tradução, situação, molde e foco; você confere e salva. Se a frase tiver erro, ela sugere a correção."}),
+    ...titled("h2", "Adicionar frases", "Use frases da aula, de séries ou de livros. A IA sugere tradução, situação, molde e correções. Confira antes de salvar."),
     input,
     h("div", {class: "row between spaced"},
       h("label", {class: "inline-field"}, "Origem: ", source),
       h("div", {class: "row"},
-        h("button", {type: "button", class: "quiet", onclick: () => { addMineDrafts(input.value, false); input.value = ""; }}, "Preencher eu mesmo"),
-        h("button", {type: "button", class: "primary", disabled: !ai || mine.busy, onclick: () => { addMineDrafts(input.value, true); input.value = ""; }}, mine.busy ? "Preparando…" : "Preparar cartões com a IA"))),
+        h("button", {type: "button", class: ai ? "quiet" : "primary", onclick: () => { addMineDrafts(input.value, false); input.value = ""; }}, "Preencher eu mesmo"),
+        h("button", {type: "button", class: ai ? "primary" : "quiet", disabled: !ai || mine.busy, onclick: () => { addMineDrafts(input.value, true); input.value = ""; }}, mine.busy ? "Preparando…" : "Preparar cartões com a IA"))),
     !ai ? h("p", {class: "muted small-text", text: "Sem a parceira de conversa instalada, preencha os campos você mesmo."}) : null);
   const review = h("label", {class: "inline-field small-text"}, h("input", {type: "checkbox", checked: settings.mineReview !== false,
     onchange: e => { settings.mineReview = e.target.checked; saveSettings(); }}), " Conferir antes de treinar os cartões que a IA cria a partir da Conversa e do 4/3/2");
@@ -151,7 +150,7 @@ function renderMinhas() {
   fill($("mineList"),
     h("div", {class: "row between"}, h("h2", {text: "Meus cartões (" + items.length + ")"}),
       items.length ? h("button", {type: "button", onclick: () => { filters.session = {Thema: "Meine"}; syncFilterSelects("session"); showView("practice"); }}, "Treinar só as minhas") : null),
-    items.length ? h("p", {class: "muted small-text", text: "Entram no treino como frases novas, antes das do catálogo (dentro do limite de novas do dia), e seguem o mesmo agendamento."}) : emptyState("notebook", "Nenhuma frase sua ainda", "Guarde aqui frases da aula, das séries ou dos livros: elas viram cartões do treino, com o mesmo agendamento.", ["Escrever uma frase", () => { const t = $("mineInput"); if (t) { t.scrollIntoView({block: "center", behavior: scrollBehavior()}); t.focus(); } }]),
+    items.length ? h("p", {class: "muted small-text", text: "Entram no treino como frases novas, antes das do catálogo (dentro do limite de novas do dia), e seguem o mesmo agendamento."}) : h("p", {class: "muted small-text", text: "As frases que você salvar aparecem aqui e entram no próximo treino."}),
     review,
     ...items.map(([id, m]) => mineRow(id, m)));
 }

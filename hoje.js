@@ -30,10 +30,14 @@ function hojeRoute(load) {
   const words = bw && (bw.due || bw.today) ? [{id: "bookwords", title: "Palavras dos livros", done: !bw.due, optional: rest, min: bwMin,
     meta: bw.due ? plural(bw.due, "palavra para revisar", "palavras para revisar") : plural(bw.today, "revisada hoje", "revisadas hoje"),
     time: bw.due ? "~" + bwMin + " min" : ""}] : [];
+  const intensive=intensiveRoute(load,rest);
+  const first=!resumeInfo() && !rest && intensiveToday()?.due && !load.dueProd && !load.dueListen;
   return [
+    ...(first?intensive:[]),
     {id: "cards", title: "Cartões", done: !total, min: cardsMin,
       meta: total ? plural(load.dueProd + load.dueListen, "revisão", "revisões") + " e " + plural(load.fresh, "nova", "novas") : stats.reviews ? plural(stats.reviews, "avaliação", "avaliações") + " hoje" : "Nada pendente",
       time: total ? "~" + cardsMin + " min" : doneMin ? doneMin + " min" : ""},
+    ...(first?[]:intensive),
     ...words,
     {id: "reading", title: "Leitura com áudio", done: readMin >= HOJE_READ_MIN, optional: rest, min: Math.max(0, HOJE_READ_MIN - readMin),
       meta: rest && !readMin ? "Opcional hoje" : readMin ? readMin + " de " + HOJE_READ_MIN + " min" : HOJE_READ_MIN + " min de livro",
@@ -42,16 +46,23 @@ function hojeRoute(load) {
       meta: "3 frases", time: HOJE_DIARY_MIN + " min"}
   ];
 }
-function hojeNext(items) { return items.find(i => !i.done && !i.optional) || items.find(i => !i.done) || null; }
+function hojeNext(items) { if(intensiveToday()?.rest) return null; return items.find(i => !i.done && !i.optional) || items.find(i => !i.done && i.id!=="intensive") || null; }
 /* Minutos feitos hoje (treino + leitura + diário) e a meta: o tempo escolhido, ou o que o roteiro pede. */
+function hojeUsedMs() {
+  const day = dateKey(), stats = progress.dayStats?.[day];
+  const tries = progress.practice?.gram?.tries || [];
+  const practiceMs = tries.reduce((n,t) => n + (t.ms && dateKey(new Date(t.at)) === day ? t.ms : 0),0);
+  return (Number(stats?.ms) || 0) + hojeReadMs(day) + (hojeDiaryDone(day) ? HOJE_DIARY_MIN*60000 : 0) + practiceMs + (intensiveToday()?.days[day]?.ms||0);
+}
 function hojeMinutes(load, items) {
-  const stats = (progress.dayStats || {})[dateKey()] || {};
-  const done = Math.round((stats.ms || 0) / 60000 + hojeReadMs() / 60000 + (hojeDiaryDone() ? HOJE_DIARY_MIN : 0));
+  const done = Math.round(hojeUsedMs()/60000);
   const left = items.filter(i => !i.done && !i.optional).reduce((s, i) => s + i.min, 0);
   return {done, goal: load.budget || Math.max(10, done + left), complete: !left};
 }
+function hojeSoEscuta(load) { return load.dueListen > 0 && !load.dueProd && !load.fresh; }
 function hojeGo(id) {
-  if (id === "cards") { $("homeProduction").click(); return; }
+  if (id==="intensive") return intensiveOpen();
+  if (id === "cards") { $(hojeSoEscuta(todayLoad()) && !resumeInfo() ? "homeListening" : "homeProduction").click(); return; }
   if (id === "reading") { navGo("reading"); return; }
   if (id === "bookwords") { reading.pendingReview = true; navGo("reading"); return; }
   if (id === "diary") { Object.assign(escrita, {view: "editor", spec: escritaDiarySpec()}); navGo("escrita"); }
@@ -167,7 +178,7 @@ function hojeWeek() {
   return ["S", "T", "Q", "Q", "S", "S", "D"].map((label, i) => {
     const d = new Date(base);
     d.setDate(base.getDate() + i);
-    const k = dateKey(d), type = dayType(k), studied = Number(progress.days[k] || 0) > 0;
+    const k = dateKey(d), type = dayType(k), studied = intensiveCount(k) > 0;
     const st = studied ? "ok" : k === today ? "today" : type === "plantao" || type === "pos" ? "rest" : k > today ? "future" : "miss";
     return {label, st, title: d.toLocaleDateString("pt-BR", {weekday: "long", day: "numeric"}) + ": " + {ok: "estudou", today: "hoje", rest: SHIFT_LABELS[type].toLowerCase(), future: "ainda não chegou", miss: "sem estudo"}[st]};
   });
@@ -202,7 +213,7 @@ function hojeTrailDetail(level, s) {
   const name = (HOME_LEVELS.find(x => x[0] === level) || [level, ""])[1];
   if (!s || !s.total) return level + " " + name + ": ainda sem frases liberadas";
   const training = Math.max(0, s.total - s.unseen - s.learned);
-  return level + " " + name + ": " + s.learned.toLocaleString("pt-BR") + " de " + s.total.toLocaleString("pt-BR") + " frases firmes · "
+  return level + " " + name + ": " + s.learned.toLocaleString("pt-BR") + " de " + s.total.toLocaleString("pt-BR") + " frases com nota Difícil ou melhor · "
     + training.toLocaleString("pt-BR") + " em treino" + (s.unseen ? " · " + s.unseen.toLocaleString("pt-BR") + " ainda não vistas" : "");
 }
 const hojeTrailState = {open: null};
@@ -232,25 +243,21 @@ function hojeTiles() {
   show(open);
   const b2 = daysUntil(plan.b2), move = daysUntil(plan.move);
   const learned = cards.filter(studied).length, acc = accuracy30();
-  const texts = typeof escritaTexts === "function" ? escritaTexts().filter(t => t.fb && escritaWords(t.v1).length).slice(0, 8).reverse() : [];
-  const es = texts.length ? escritaStats() : null, rates = texts.map(escritaRate);
-  const trend = rates.length >= 2 ? Math.round((rates[rates.length - 1] - rates[0]) / Math.max(.1, rates[0]) * 100) : null;
+  const es = typeof escritaStats === "function" ? escritaStats() : null;
   return [
     hojeTile("flame", "Sequência", String(st), st === 1 ? "dia" : "dias", week, best > st ? "Recorde: " + best + " dias. Plantão não quebra a sequência." : "Plantão não quebra a sequência.", "warm"),
-    hojeTile("target", "Rumo à Approbation", lv.level, lv.pct + "% das frases firmes", trail,
+    hojeTile("target", "Rumo à Approbation", lv.level, lv.pct + "% · Difícil ou melhor", trail,
       (b2 > 0 ? "B2 em " + formatDate(plan.b2, {month: "long", year: "numeric"}) : "Meta do B2 no Meu plano") + (move > 0 ? ", mudança em " + move.toLocaleString("pt-BR") + " dias." : ".")),
-    hojeTile("book", "Aprendidas", learned.toLocaleString("pt-BR"), learned === 1 ? "frase" : "frases", null,
+    hojeTile("book", "Praticadas", learned.toLocaleString("pt-BR"), learned === 1 ? "frase" : "frases", null,
       acc.pct == null ? "Sem avaliações nos últimos 30 dias" : acc.pct + "% de acerto em 30 dias (" + plural(acc.reviews, "avaliação", "avaliações") + ")"),
-    // Precisão (palavras sem erro) em vez de “erros por 100 palavras”: o número absoluto fica na tela da Escrita.
-    hojeTile("pen", "Escrita", es && es.rate != null ? Math.max(0, Math.round(100 - es.rate)) + "%" : "—", es && es.rate != null ? "de precisão" : "",
-      rates.length >= 5 ? hojeSpark(rates.map(r => 100 - r)) : null,
-      !texts.length ? "Escreva o diário de hoje para começar." : trend == null ? "Média dos últimos textos." : trend <= 0 ? Math.abs(trend) + "% menos erros desde o início" : "Erros subiram " + trend + "%: vale rever as correções.")
+    hojeTile("pen", "Escrita", es && es.count ? String(es.issues) : "—", es && es.count ? (es.issues === 1 ? "apontamento" : "apontamentos") : "",
+      null, es && es.count ? "Em " + plural(es.words, "palavra", "palavras") + " · " + plural(es.count, "texto corrigido", "textos corrigidos") : "Escreva o diário de hoje para começar.")
   ];
 }
 
 /* “Agora há pouco”: depois de um treino (até 2 h, no mesmo dia), a Hoje diz o que foi feito antes do próximo passo.
    No plantão, com tempo escolhido, diz também que a sugestão já cabe nesse tempo. */
-function hojeLastLine(load, next) {
+function hojeLastLine(load, next, resume) {
   let el = $("heroLast");
   if (!el) {
     el = h("p", {id: "heroLast", class: "hero-last", "aria-live": "polite"});
@@ -258,18 +265,21 @@ function hojeLastLine(load, next) {
   }
   const l = hoje.last, fresh = l && l.day === dateKey() && Date.now() - l.at < 2 * 3600e3 && (l.reviews || l.fresh);
   el.hidden = !fresh;
-  if (fresh) fill(el, icon("check", 14), "Agora há pouco: " + sessionDoneText(l.reviews, l.fresh) + " em " + Math.max(1, Math.round(l.secs / 60)) + " min" + (l.left ? ". Ficou para depois: " + plural(l.left, "cartão", "cartões") + "." : "."));
+  if (fresh) fill(el, icon("check", 14), sessionDoneText(l.reviews, l.fresh) + " em " + Math.max(1, Math.round(l.secs / 60)) + " min.");
   const note = $("heroEta");
-  if (load.budget && next && next.id === "cards" && (load.plan.type === "plantao" || load.plan.type === "pos"))
+  if (!resume && load.budget && next && next.id === "cards" && (load.plan.type === "plantao" || load.plan.type === "pos"))
     note.textContent = "Cabe nos " + load.budget + " min que você tem hoje: as revisões mais urgentes primeiro.";
 }
 /* Monta a tela Hoje (chamado pelo renderHome do app.js, que cuida do resto: calendário, previsão, avisos). */
 /* Recado de um conhecido (pessoas.js): embaixo do roteiro, sem competir com o botão principal. Só onde há conversa. */
 function hojeNoteLine() {
   let el = $("homeNote");
-  if (!el) { el = h("div", {id: "homeNote", class: "home-note"}); $("hero").after(el); }
+  if (!el) { el = h("details", {id: "homeNote", class: "home-note"}); $("hero").after(el); }
   const note = typeof pessoaPendingNote === "function" && typeof convAvailable === "function" && convAvailable() ? pessoaPendingNote() : null;
-  if (note) fill(el, pessoaNoteNode(note)); else el.replaceChildren();
+  const label = note ? "Recado de " + note.p.name : "";
+  if (el.firstElementChild?.textContent !== label) el.open = false;
+  if (note) fill(el, h("summary", {text: label}), pessoaNoteNode(note));
+  else el.replaceChildren();
   el.hidden = !note;
 }
 function renderHoje(load) {
@@ -285,7 +295,7 @@ function renderHoje(load) {
   // Comemora só quando a meta fecha durante o uso (abrir o app com ela já cumprida não conta).
   if (!m.complete) hoje.seenIncomplete = true;
   else if (hoje.seenIncomplete) { hoje.seenIncomplete = false; hojeCelebrate(); }
-  hojeRouteList(items, next);
+  hojeRouteList(items, resumeInfo() && !intensiveToday()?.rest ? items.find(i=>i.id==="cards") : next);
   $("heroNext").textContent = !next ? "Tudo feito por hoje"
     : next.id === "cards" ? (total === 1 ? "1 cartão para hoje" : total + " cartões para hoje")
     : next.id === "reading" ? "Leitura com áudio, mais " + next.min + " min"
@@ -295,7 +305,7 @@ function renderHoje(load) {
   $("heroNew").textContent = load.fresh;
   $("heroListen").textContent = load.dueListen;
   document.querySelector("#hero .hero-split").hidden = true; // o detalhe fica no roteiro
-  $("heroEta").textContent = total ? "Produção: você lê a situação em português e fala em alemão."
+  $("heroEta").textContent = hojeSoEscuta(load) ? "Ouça a frase antes de abrir a resposta." : total ? "Leia a situação e responda em alemão."
     : next ? "Cartões em dia." : restrictedToday(load.plan) ? "Nada mais para hoje. Descanse." : "Se quiser mais: um molde, uma cena ou frases novas.";
   const cardsNext = next && next.id === "cards";
   const nextBtn = $("homeNext");
@@ -308,17 +318,46 @@ function renderHoje(load) {
   // Treino encerrado no meio: a porta principal é continuar de onde parou.
   const resume = typeof resumeInfo === "function" ? resumeInfo() : null;
   if (resume) {
-    fill($("homeProduction"), icon("play", 16), "Continuar treino · " + (resume.queue.length === 1 ? "falta 1 cartão" : "faltam " + resume.queue.length + " cartões"));
+    fill($("homeProduction"), icon("play", 16), "Continuar treino");
     $("homeProduction").classList.add("primary");
     $("homeProduction").hidden = false;
     nextBtn.hidden = true;
-    $("heroNext").textContent = "Terminar o treino que você pausou";
-    $("heroEta").textContent = "Continua do cartão em que você parou.";
+    $("heroNext").textContent = "Treino pausado";
+    $("heroEta").textContent = resume.queue.length === 1 ? "Falta 1 cartão." : "Faltam " + resume.queue.length + " cartões.";
   }
-  hojeLastLine(load, next);
+  hojeLastLine(load, next, resume);
   hojeNoteLine();
+  motorHome(load, !!resume);
   $("homeListening").textContent = load.dueListen ? "Treinar escuta (" + load.dueListen + ")" : "Treinar escuta";
+  const onlyListening = !resume && hojeSoEscuta(load);
   $("homeListening").hidden = !load.dueListen;
+  $("homeListening").classList.toggle("primary", onlyListening);
+  $("homeProduction").hidden = onlyListening;
+  if (onlyListening) $("homeProduction").classList.remove("primary");
   $("hero").classList.toggle("done", !next);
+  const b=intensiveToday();
+  if (intensiveLocal || intensiveItems().length) {
+    let tools=$("intensiveTools");
+    if(!tools){
+      tools=h("div",{class:"row",id:"intensiveTools"});
+      $("motorOpen").after(tools);
+    }
+    fill(tools, intensiveLocal?h("button",{class:"quiet small",onclick:()=>intensiveOpen(true)},"Catálogo conjunto"):null,
+      intensiveItems().length?h("button",{class:"quiet small",onclick:intensiveDrill},"Produção rápida"):null);
+    if(!resume && !cardsNext) {
+      $("homeProduction").hidden=true;
+      $("homeListening").hidden=true;
+    }
+    if(b?.rest){
+      $("heroNext").textContent="Descanso de hoje";
+      $("heroEta").textContent="Seu progresso está salvo. Você pode retomar pelo roteiro.";
+      $("homeSub").hidden=true;
+      $("homeProduction").hidden=$("homeListening").hidden=nextBtn.hidden=true;
+    } else if(!resume && next?.id==="intensive"){
+      $("heroNext").textContent=next.title;
+      $("heroEta").textContent=next.meta;
+      fill(nextBtn,icon("play",16),"Continuar · "+next.time);
+    } else if(b?.fatigue && !resume) $("heroEta").textContent="As últimas respostas levaram mais tempo e tiveram erros. Que tal uma pausa?";
+  } else $("intensiveTools")?.remove();
   fill($("homeMetrics"), hojeTiles());
 }

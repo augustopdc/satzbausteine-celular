@@ -24,6 +24,7 @@ const HUB_ROWS = {
   reading: ["Leitura","Livros com áudio, tradução e gramática de cada frase."],
   escrita: ["Escrita", "Tarefas da prova, diário de 3 frases e resumo do livro."],
   plan: ["Meu plano", "Rumo ao B2, capítulo do curso, plantões e pacote para a aula."],
+  competencias: ["Minhas competências", "Pratique leitura, escuta, fala e escrita do A2 ao B2."],
   minhas: ["Minhas frases", "Seus cartões: da aula, das séries e dos seus erros."],
   catalog: ["Frases", "Todas as frases do catálogo, com busca."],
   coverage: ["Cobertura", "Quanto do catálogo você já aprendeu, por tema e nível."],
@@ -46,8 +47,8 @@ function hubViews(id) {
 function navGo(view, dir = "fade") {
   const same = view === currentView && (view !== "hub" || hubOf(currentView) === nav.hub);
   // Janela sem foco (minimizada, escondida, autoteste): troca direto, porque a animação ficaria parada esperando a tela.
-  const motion = typeof document.startViewTransition === "function" && document.visibilityState === "visible" && document.hasFocus() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (same || !motion) { showView(view); return; }
+  const motion = !document.documentElement.classList.contains("nav-by-key") && typeof document.startViewTransition === "function" && document.visibilityState === "visible" && document.hasFocus() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (same || !motion || !navPhone()) { showView(view); return; }
   document.documentElement.dataset.nav = dir;
   const t = document.startViewTransition(() => {
     showView(view);
@@ -109,6 +110,10 @@ function updateNav(view) {
 /* Lugar aceso e grupo aberto no menu. No PC, Configurações mora só na engrenagem do rodapé: o lugar Eu não acende nem abre
    (no celular continua dentro de Eu). Lugar recolhido pelo clique (nav.collapsed) continua aceso, com o grupo fechado. */
 function navSyncGroups(hub, view) {
+  const rail = navPillEl();
+  const glide = rail && !navPhone() && !reducedMotion() && !rail.closest(".nav-keyboard") && document.visibilityState === "visible" && document.hasFocus();
+  const hubs = glide ? [...rail.querySelectorAll(".nav-hub")] : [];
+  const before = hubs.map(b => b.getBoundingClientRect().top);
   const gearOnly = view === "settings" && !navPhone();
   all(".nav-hub").forEach(b => {
     const on = !gearOnly && b.dataset.hub === hub, many = hubViews(b.dataset.hub).length > 1;
@@ -116,7 +121,19 @@ function navSyncGroups(hub, view) {
     b.classList.toggle("collapsed", on && nav.collapsed === b.dataset.hub);
     if (many) b.setAttribute("aria-expanded", String(on && nav.collapsed !== b.dataset.hub)); else b.removeAttribute("aria-expanded");
   });
-  all(".nav-sub").forEach(g => g.classList.toggle("open", !gearOnly && g.dataset.sub === hub && nav.collapsed !== hub));
+  all(".nav-sub").forEach(g => {
+    const open = !gearOnly && g.dataset.sub === hub && nav.collapsed !== hub;
+    g.inert = !open;
+    g.classList.toggle("open", open);
+  });
+  // A posição final já está no layout. Deslocar só os botões que mudaram de linha.
+  for (const b of hubs) b._flight?.cancel();
+  const shifts = hubs.map((b,i) => before[i] - b.getBoundingClientRect().top);
+  hubs.forEach((b,i) => {
+    if (Math.abs(shifts[i]) > 1) b._flight = b.animate(
+      [{translate:"0 " + shifts[i] + "px"}, {translate:"0 0"}],
+      {duration:190, easing:"cubic-bezier(.23,1,.32,1)"});
+  });
 }
 /* Modo especial aberto na Conversa (Krimi ou Plantão na Innere): o topo da folha ganha a luz da cena. */
 function navConvMode(view = typeof currentView !== "undefined" ? currentView : "") {
@@ -124,27 +141,21 @@ function navConvMode(view = typeof currentView !== "undefined" ? currentView : "
   document.documentElement.dataset.convMode = t && t.krimi ? "krimi" : t && t.innere ? "innere" : "";
 }
 // ---------- Barra lateral de assinatura (25/11/2026; pedido em _dev/.cache/PEDIDO-BARRA-LATERAL.md) ----------
-/* Pílula deslizante: no PC e no trilho de ícones, o fundo do item atual é uma superfície só (::before do .nav) que desliza
-   e muda de largura até o novo item (de um lugar a um subitem recuado, por exemplo). Enquanto um grupo abre ou fecha, os
-   itens abaixo dele andam: navPillTrack mede de novo a cada quadro até a gaveta assentar (com temporizador de reserva,
-   porque a janela escondida não roda requestAnimationFrame). Item invisível (Configurações no PC, grupo fechado): some. */
-const navPill = {shown: false, until: 0, timer: 0};
+// A seleção acompanha o grupo. O subitem mantém o marcador na árvore.
+const navPill = {shown:false};
 function navPillEl() { return document.querySelector(".sidebar .nav"); }
 function syncNavPill() {
   const el = navPillEl();
   if (!el) return;
   if (navPhone()) { el.classList.remove("has-nav-pill"); delete el.dataset.pillReady; navPill.shown = false; return; }
   el.classList.add("has-nav-pill");
-  let act = el.querySelector('button[aria-current="page"]');
-  const closed = act && act.closest(".nav-sub:not(.open)");
-  if (closed && closed.previousElementSibling && closed.previousElementSibling.classList.contains("collapsed")) act = closed.previousElementSibling;
+  const act = el.querySelector(".nav-hub.on");
   if (!act || !act.offsetWidth || act.closest(".nav-sub:not(.open)")) {
     el.style.setProperty("--nav-o", "0");
     navPill.shown = false;
     return;
   }
-  const ra = act.getBoundingClientRect(), rn = el.getBoundingClientRect();
-  const box = {x: Math.round(ra.left - rn.left), y: Math.round(ra.top - rn.top), w: Math.round(ra.width), h: Math.round(ra.height)};
+  const box = {x:act.offsetLeft, y:act.offsetTop, w:act.offsetWidth, h:act.offsetHeight};
   // Reaparecendo (ou no 1º desenho): vai direto ao lugar, sem deslizar do canto; a transição volta no quadro seguinte.
   if (!navPill.shown) delete el.dataset.pillReady;
   for (const k of ["x", "y", "w", "h"]) el.style.setProperty("--nav-" + k, box[k] + "px");
@@ -156,17 +167,7 @@ function syncNavPill() {
     if (!reducedMotion()) frame(() => frame(() => { if (navPill.shown) el.dataset.pillReady = "1"; }));
   }
 }
-function navPillTrack(ms = 420) {
-  syncNavPill();
-  navPill.until = Date.now() + ms;
-  if (navPill.timer) return;
-  const step = () => {
-    navPill.timer = 0;
-    syncNavPill();
-    if (Date.now() < navPill.until) navPill.timer = setTimeout(step, 16);
-  };
-  navPill.timer = setTimeout(step, 16);
-}
+function navPillTrack() { syncNavPill(); }
 /* Puro (testado): o que o botão da esquerda do rodapé mostra. Fora da Hoje, a sequência (clicar leva à Hoje); na Hoje,
    onde a sequência já aparece grande, o ritmo do dia (clicar abre o seletor do dia). */
 const SIDEBAR_DAY_ICON = {normal: "sun", folga: "sun", plantao: "moon", pos: "moon"};
@@ -250,9 +251,13 @@ function renderHub() {
   const hub = hubById(nav.hub);
   $("hubTitle").textContent = hub.label;
   const due = $("navDue");
-  fill($("hubRoot"), h("div", {class: "hub-list"}, hubViews(hub.id).map(v => {
-    const svg = document.querySelector('.nav button[data-view="' + v + '"] svg');
-    return h("button", {class: "hub-row", type: "button", onclick: () => navGo(v, "push")},
+  const rows = hubViews(hub.id);
+  // O diálogo volta à lista ao fechar e não entra no histórico de telas.
+  if (hub.id === "eu") rows.splice(rows.indexOf("plan") + 1, 0, "competencias");
+  fill($("hubRoot"), h("div", {class: "hub-list"}, rows.map(v => {
+    const dialog = v === "competencias";
+    const svg = dialog ? $("compOpen").querySelector("svg") : document.querySelector('.nav button[data-view="' + v + '"] svg');
+    return h("button", {class: "hub-row", type: "button", ...(dialog ? {id:"compMobile", "aria-haspopup":"dialog", onclick:compOpen} : {onclick: () => navGo(v, "push")})},
       h("span", {class: "hub-ico"}, svg ? svg.cloneNode(true) : null),
       h("span", {class: "hub-text"}, h("b", {text: HUB_ROWS[v][0]}), h("span", {text: HUB_ROWS[v][1]})),
       v === "practice" && due && !due.hidden ? h("span", {class: "hub-badge", text: due.textContent}) : null,
@@ -315,10 +320,16 @@ function actionSheet({title, sub, actions}) {
   if (!dlg.open) dlg.showModal();
 }
 function initNav() {
+  // Teclado e leitores de tela precisam de uma troca imediata, inclusive fora da barra.
+  document.addEventListener("keydown", e => {
+    if (["Tab", "Enter", " "].includes(e.key)) document.documentElement.classList.add("nav-by-key");
+  }, true);
+  document.addEventListener("pointerdown", () => document.documentElement.classList.remove("nav-by-key"), true);
   initPageHelp();
   initExplain();
   try { nav.last = JSON.parse(localStorage.getItem(NAV_KEY)) || {}; } catch (e) { nav.last = {}; }
   all(".nav-hub").forEach(b => b.addEventListener("click", () => navHub(b.dataset.hub)));
+  $("compOpen").addEventListener("click", compOpen);
   all(".nav-sub button[data-view]").forEach(b => b.addEventListener("click", () => navGo(b.dataset.view)));
   $("hubBackBtn").addEventListener("click", () => navGo("hub", "pop"));
   // Rodapé: a sequência leva à Hoje; na Hoje, o ritmo do dia abre o seletor do dia (#dayBtn).
@@ -333,6 +344,31 @@ function initNav() {
     navGo("home", "fade");
   });
   const navEl = navPillEl();
+  const side = navEl.closest(".sidebar");
+  const toggle = h("button",{class:"quiet icon-btn sb-compact",type:"button"});
+  const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 24 24");
+  svg.innerHTML = '<path d="M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16" fill="none" stroke="currentColor" stroke-width="1.7"/>';
+  toggle.append(svg);
+  side.querySelector(".brand").append(toggle);
+  const railKey = "satzbausteine.navCompact";
+  function compact(on) {
+    document.documentElement.classList.toggle("sb-mini",on);
+    toggle.title = on ? "Expandir menu" : "Recolher menu";
+    toggle.setAttribute("aria-label",toggle.title);
+    toggle.setAttribute("aria-expanded",String(!on));
+    syncNavPill();
+  }
+  try { compact(localStorage.getItem(railKey)==="1"); } catch { compact(false); }
+  toggle.onclick=()=>{
+    const on = !document.documentElement.classList.contains("sb-mini");
+    compact(on);
+    try { localStorage.setItem(railKey,on?"1":"0"); } catch { /* preferência só nesta janela */ }
+  };
+  side.addEventListener("keydown", () => side.classList.add("nav-keyboard"));
+  side.addEventListener("pointerdown", () => side.classList.remove("nav-keyboard"));
+  side.addEventListener("click", e => { if (!e.detail) side.classList.add("nav-keyboard"); },true);
+  for (const b of navEl.querySelectorAll("button[title]")) if (!b.hasAttribute("aria-label")) b.setAttribute("aria-label", b.title);
   if (navEl && typeof ResizeObserver === "function") new ResizeObserver(() => syncNavPill()).observe(navEl);
   // Celular ↔ PC (girar o tablet, redimensionar): Configurações muda de lugar e a pílula liga ou desliga.
   window.matchMedia("(max-width: 600px)").addEventListener("change", () => { if (typeof currentView !== "undefined") updateNav(currentView); });

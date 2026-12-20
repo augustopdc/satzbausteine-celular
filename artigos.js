@@ -90,6 +90,7 @@ function artItems() {
 function artOrder(items = artItems()) {
   const seenText = cards.filter(c => cardProgress(c.id) && cardProgress(c.id).introducedAt).map(c => c.frase).join(" ");
   const seenWords = new Set(seenText.match(/\p{L}+/gu) || []);
+  for(const row of intensiveItems()) if (!row.ok && row.mode==="Artigos") seenWords.add(row.de.replace(/^(der|die|das) /i,""));
   const rank = x => seenWords.has(x.noun) || (x.plural && seenWords.has(x.plural)) ? 0 : x.lvl === "Menschen" ? 1 : x.lvl === "A1" ? 2 : 3;
   const groups = [[], [], [], []];
   for (const x of items) groups[rank(x)].push(x);

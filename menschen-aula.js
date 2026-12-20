@@ -171,6 +171,7 @@ function msGoPhase(j) {
   const P = menschen.passo;
   if (!P) return;
   msStop();
+  P.impro = null; P.voiceRun = null; P.checkRun = null;
   P.i = Math.max(0, Math.min(P.phases.length - 1, j));
   P.res = null;
   P.busy = false;
@@ -227,7 +228,7 @@ function msInputRow(onCheck, opts = {}) {
   });
   const voice = typeof speechAvailable === "function" && speechAvailable() && !done;
   return [input, keys, h("div", {class: "row"},
-    done ? null : h("button", {class: "primary", type: "button", disabled: P.busy, onclick: () => onCheck()}, P.busy ? "Conferindo…" : "Conferir", h("kbd", null, opts.big ? "Ctrl+Enter" : "Enter")),
+    done ? null : h("button", {class: "primary", type: "button", disabled: P.busy, onclick: () => onCheck()}, P.busy ? "Conferindo…" : (opts.action || "Conferir"), h("kbd", null, opts.big ? "Ctrl+Enter" : "Enter")),
     voice ? h("button", {type: "button", class: P.clip ? "danger-solid" : "", onclick: () => msVoice(opts.big ? 90000 : 15000)}, icon(P.clip ? "stop" : "mic", 18), P.clip ? "Parar" : "Falar") : null,
     done || opts.noGiveUp ? null : h("button", {class: "quiet small", type: "button", onclick: () => onCheck(true)}, "Não sei"))];
 }
@@ -236,20 +237,24 @@ async function msVoice(maxMs) {
   if (!P) return;
   if (P.clip) { P.clip.stop(); return; }
   stopAudio();
+  const run = P.voiceRun = {};
+  const current = () => menschen.passo === P && P.voiceRun === run;
   const before = ($("msInput") || {}).value || "";
   const clip = await startClip(maxMs);
   if (!clip) return;
+  if (!current()) { clip.stop(); return; }
   P.clip = clip;
   msRenderPasso();
   msKeep(before);
   const blob = await clip.done;
   if (P.clip === clip) P.clip = null;
-  if (menschen.passo !== P) return;
-  msRenderPasso();
+  if (!current()) return;
+  msRenderPasso(); msKeep(before);
   try {
     const text = await transcribeBlob(blob, maxMs > 20000);
+    if (!current() || P.res || ($("msInput") || {}).value !== before) return;
     const el = $("msInput");
-    if (el && text) { el.value = (before && maxMs > 20000 ? before.trim() + " " : "") + text; el.focus(); setStatus("Confira o que o app ouviu e aperte Conferir.", "info"); }
+    if (el && text) { el.value = (before && maxMs > 20000 ? before.trim() + " " : "") + text; el.focus(); setStatus(P.impro ? "Confira a transcrição antes de continuar." : "Confira o que o app ouviu e aperte Conferir.", "info"); }
   } catch (e) { setStatus("Não foi possível transcrever a fala: " + e.message, "error"); }
 }
 function msKeep(text) { const el = $("msInput"); if (el) el.value = text; }
@@ -560,36 +565,82 @@ function msUseChecks(u, typed) {
     return {label, ok: n >= (min || 1), n, min: min || 1};
   });
 }
+function msUseStatus(r) {
+  if (!r.ltOn) return "Corretor indisponível. Só conferi os itens da lista.";
+  if (r.lt.length) return "Confira as sugestões do corretor.";
+  return r.checks.length && r.checks.every(c => c.ok)
+    ? "Encontrei todos os itens da lista. O corretor não sinalizou erros."
+    : "O corretor não sinalizou erros. Confira os itens que faltam.";
+}
+// Cena original, voluntária. Nenhum resultado afeta o progresso da lição.
+const MS_IMPRO = [
+  ["Você mostra uma foto de família a um amigo. Quem está ao seu lado?", "Apresente a pessoa e diga qual é o parentesco."],
+  ["Seu amigo aponta para a varanda e pergunta onde a foto foi tirada.", "Diga em que cidade vocês estavam. Pode inventar."],
+  ["Ele acha que era seu aniversário. Corrija o engano e conte o que aconteceu naquele dia.", "Negue primeiro. Depois conte uma coisa que vocês fizeram."]
+];
+function msImproView(P) {
+  const state = P.impro, k = state.i, [prompt, hint] = MS_IMPRO[k] || [];
+  const back = () => {
+    msStop(); P.voiceRun = null; P.impro = null; P.res = state.original;
+    msRenderPasso(); msKeep(P.res.typed);
+  };
+  const send = () => {
+    const typed = $("msInput").value.trim();
+    if (!typed || P.clip || P.busy) return;
+    P.voiceRun = null;
+    state.answers.push(typed);
+    state.i++;
+    msRenderPasso(); $("msInput")?.focus();
+  };
+  return h("div", {class:"aula-step ms-usar ms-card-stage"},
+    h("p", {class:"label", text:"Improviso · " + (prompt ? (k+1) + " de 3" : "Sua história")}),
+    prompt ? [
+      h("p", {class:"aula-pt", text:prompt}),
+      h("details", null, h("summary", null, "Pista"), h("p", {text:hint})),
+      ...msInputRow(send, {noGiveUp:true, action:"Continuar", placeholder:"Responda em alemão"})
+    ] : [
+      ...state.answers.map(text=>h("p",{lang:"de",class:"aula-pt",text})),
+      h("p",{class:"muted small-text",text:"Agora conte a história inteira em voz alta, sem ler. Esta rodada é livre, sem nota."}),
+      h("button",{type:"button",onclick:()=>{ state.i=0; state.answers=[]; msRenderPasso(); }},"Tentar de novo")
+    ],
+    h("button",{type:"button",class:prompt ? "quiet" : "primary",onclick:back},"Voltar à atividade"));
+}
 function msPhUsar(l, p) {
   const P = menschen.passo, u = p.usar, r = P.res;
+  if (P.impro) return msImproView(P);
   const check = async giveUp => {
-    if (P.busy || P.res) return;
+    if (P.busy || P.res || P.clip) return;
     const typed = giveUp === true ? "" : ($("msInput").value || "").trim();
     if (!typed) { if (giveUp === true) { P.res = {typed: ""}; msRenderPasso(); } else $("msInput").focus(); return; }
+    const run = P.checkRun = {};
     P.busy = true; msRenderPasso(); msKeep(typed);
     const lt = await ltCheck(typed);
+    if (menschen.passo !== P || run !== P.checkRun) return;
     P.busy = false;
     P.res = {typed, checks: msUseChecks(u, typed), lt: (lt || []).filter(m => m.cat !== "STYLE"), ltOn: lt !== null};
     msRenderPasso(); msKeep(typed);
   };
-  const allOk = r && r.typed && r.checks.every(c => c.ok) && !r.lt.length;
+
   return h("div", {class: "aula-step ms-usar ms-card-stage" + msStageIn("u" + P.n + P.id)},
     h("div", {class: "ms-stage-top"}, h("p", {class: "label", text: u.grande ? "Para fechar a lição" : "Agora você"}), msBolsoPeek(p)),
     h("p", {class: "aula-pt", text: u.pt}),
-    u.ex ? h("p", {class: "muted small-text"}, "Para começar: ", h("span", {lang: "de", text: u.ex})) : null,
+    u.ex ? h("details", {class:"muted small-text"}, h("summary", null, "Ver um começo possível"), h("p", {lang:"de", text:u.ex})) : null,
     u.checks && u.checks.length && !r ? h("ul", {class: "ms-checks pending"}, ...u.checks.map(([label]) => h("li", null, h("span", {class: "ms-ck"}), h("span", {text: label})))) : null,
     ...msInputRow(check, {res: r, big: !!u.grande, noGiveUp: !!u.grande, placeholder: u.grande ? "Escreva (ou fale) a sua história em alemão" : "Sua frase em alemão"}),
-    r ? h("div", {class: "aula-result " + (!r.typed ? "no" : allOk ? "ok" : "quase")},
+    r ? h("div", {class: "aula-result"},
       r.typed ? [
-        h("p", {class: "aula-status", text: allOk ? "Muito bom: você usou o que a lição ensina e o corretor não achou erro." : "Veja o que falta e o que o corretor encontrou."}),
+        h("p", {class: "aula-status", text: msUseStatus(r)}),
         h("ul", {class: "ms-checks"}, ...r.checks.map(c => h("li", {class: c.ok ? "ok" : "no"}, h("span", {class: "ms-ck"}, c.ok ? icon("check", 14) : null),
           h("span", {text: c.label + (c.min > 1 && !c.ok ? " (" + c.n + " de " + c.min + ")" : "")})))),
         r.lt.length ? [h("p", {class: "label", text: "O corretor encontrou"}), ltList(r.typed, r.lt)]
-          : h("p", {class: "muted small-text", text: r.ltOn ? "O corretor não achou erros." : "Sem o corretor agora: confira com o tutor."}),
-        h("p", {class: "muted small-text", text: "O corretor não pega ordem das palavras nem todo erro de caso: na dúvida, leve o texto para a aula."})]
+          : null,
+        h("p", {class:"muted small-text",text:"A lista identifica formas no texto. Ela não confirma a ordem das palavras nem o sentido. Confira as dúvidas com seu tutor."})]
         : h("p", {class: "aula-status", text: "Tudo bem, fica para a próxima."}),
       h("div", {class: "row"},
         msNextButton(),
+        l.n === 1 && r.typed ? h("button", {id:"msImpro", class:"small", type:"button", onclick:()=>{
+          P.impro = {original:r, i:0, answers:[]}; P.res=null; msRenderPasso(); $("msInput")?.focus();
+        }}, "Improvisar com uma foto") : null,
         r.typed ? h("button", {class: "small", type: "button", onclick: () => { P.res = null; msRenderPasso(); msKeep(r.typed); const el = $("msInput"); if (el) el.focus(); }}, "Corrigir e conferir de novo") : null,
         r.typed && !u.grande ? h("button", {class: "quiet small", type: "button", onclick: e => { e.currentTarget.disabled = true; addMineDrafts(r.typed, convAvailable(), "menschen"); toast("Rascunho criado em Minhas frases: confira e salve lá.", "success"); }}, "Criar cartão") : null)) : null,
     u.conversa && typeof convAvailable === "function" && convAvailable() ? h("div", {class: "row ms-foot"},

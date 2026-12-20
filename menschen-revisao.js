@@ -259,7 +259,7 @@ function msFechoPanel(box) {
   const mine = conv.turns.filter(t => t.who === "me").length;
   fill(box, h("div", {class: "mis-head"},
     h("p", {class: "label", text: "Fecho da Lektion " + L.n}),
-    h("p", {class: "mis-goal", text: "Fale sobre: " + L.tema.toLowerCase() + ". A lista se marca sozinha quando você usa o que a lição ensinou."}),
+    h("p", {class: "mis-goal", text: "Fale sobre: " + L.tema.toLowerCase() + ". A lista identifica formas na transcrição. Confira se fazem sentido no contexto."}),
     h("p", {class: "mis-stat"}, h("b", {text: String(n)}), " de " + list.length)),
   h("ul", {class: "mis-list"}, ...list.map(x => h("li", null,
     h("button", {class: "mis-item" + (x.done ? " on" : ""), type: "button", "aria-pressed": String(x.done),
@@ -277,8 +277,8 @@ function msFechoSessionExtra() {
 function msFechoSummaryNode() {
   const L = mis.topic.lesson, list = msFechoState(), miss = list.filter(x => !x.done);
   return h("div", {class: "mis-result" + (!miss.length ? " ok" : "")},
-    h("p", null, "Lektion " + L.n + ": você usou ", h("b", {text: (list.length - miss.length) + " de " + list.length}), " pontos da lição nesta conversa."),
-    miss.length ? h("p", {class: "muted small-text", text: "Faltou: " + miss.map(x => x.label.replace(/^Usou /, "")).join("; ") + "."}) : null,
+    h("p", null, "Lição " + L.n + " · ", h("b", {text: (list.length - miss.length) + " de " + list.length}), " itens marcados. A contagem não avalia a correção da fala."),
+    miss.length ? h("p", {class: "muted small-text", text: "Para tentar de novo: " + miss.map(x => x.label.replace(/^Usou /, "")).join("; ") + "."}) : null,
     h("div", {class: "row"}, h("button", {class: "small", type: "button", onclick: () => { menschen.view = L.n; showView("menschen"); }}, "Voltar à Lektion " + L.n)));
 }
 /* Item no fim da lista de passos da lição. */

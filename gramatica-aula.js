@@ -37,8 +37,8 @@ function aulaPoolSize(id, lv) {
   return own + gramWindow(exTopicList(id), 8, lv).filter(c => c.frase && !/\n/.test(c.frase) && c.frase.split(/\s+/).length <= 14 && c.traducao).length;
 }
 /* Aula de hoje: até 3 sugestões, cada uma com o motivo. Com as 3 achadas, não confere mais nenhum tópico. */
-function aulaPick() {
-  const infos = gramInfos(), byId = new Map(infos.map(x => [x.t.id, x])), out = [], seen = new Set(), lv = gramLevels();
+function aulaPick(infos = gramInfos()) {
+  const byId = new Map(infos.map(x => [x.t.id, x])), out = [], seen = new Set(), lv = gramLevels();
   const add = (id, why) => { if (out.length < 3 && !seen.has(id) && byId.has(id) && aulaPoolSize(id, lv) >= 6) { seen.add(id); out.push({id, why}); } };
   for (const x of infos.filter(y => y.errs).sort((a, b) => b.errs - a.errs)) add(x.t.id, plural(x.errs, "erro seu", "erros seus") + " nesta semana");
   for (const x of infos.filter(y => y.state === "revisar")) add(x.t.id, x.due ? "Hora de revisar: o último treino foi há " + plural(x.due, "dia", "dias") : "Ainda está escorregando nos exercícios");
@@ -53,8 +53,8 @@ function aulaPick() {
 }
 
 // ---------- Tela inicial ----------
-function aulaHero(box) {
-  const picks = aulaPick(), first = picks[0];
+function aulaHero(box, infos) {
+  const picks = aulaPick(infos), first = picks[0];
   if (!first) { fill(box, h("p", {class: "muted", text: "Ainda não há frases suficientes para uma aula."})); box.hidden = false; return; }
   const t = GRAMMAR_BY_ID.get(first.id);
   fill(box,
@@ -70,8 +70,8 @@ function aulaHero(box) {
   box.hidden = false;
 }
 /* Todos os tópicos, abertos, pelo que você quer fazer. */
-function gramGoalsList(box) {
-  const infos = gramInfos(), byId = new Map(infos.map(x => [x.t.id, x]));
+function gramGoalsList(box, infos = gramInfos()) {
+  const byId = new Map(infos.map(x => [x.t.id, x]));
   const opened = gram.familiesOpen || (gram.familiesOpen = new Set());
   fill(box, h("section", {class: "gram-zone"}, h("h2", {class: "label gram-sec", text: "Todos os tópicos"}),
     ...GRAM_GOALS.map(([id, title, ids]) => {
@@ -390,7 +390,7 @@ function aulaUse(t) {
 }
 function aulaEnd(t) {
   saveProgress();
-  const s = aula.score, x = gramInfos().find(y => y.t.id === t.id), next = aulaPick().find(p => p.id !== t.id);
+  const infos = gramInfos(), s = aula.score, x = infos.find(y => y.t.id === t.id), next = aulaPick(infos).find(p => p.id !== t.id);
   return h("div", {class: "aula-step aula-end"},
     h("h2", {text: "Aula concluída"}),
     h("p", null, "Produzir: ", h("b", {text: s.prod + " de " + s.prodN}), " de primeira", s.prodHelp ? ", mais " + s.prodHelp + " com pista" : "",

@@ -135,7 +135,7 @@ function budgetToday(plan = dayPlan()) {
   return plan.type === "plantao" ? plan.minutes : 0;
 }
 function secondsLeftToday(budget) {
-  const used = (((progress.dayStats || {})[dateKey()] || {}).ms || 0) / 1000;
+  const used = hojeUsedMs() / 1000;
   return Math.max(0, budget * 60 - used);
 }
 /* Quantas frases novas cabem no tempo que sobra depois das revisões (Infinity sem limite de tempo). */

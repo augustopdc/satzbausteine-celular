@@ -48,9 +48,33 @@ function liveSetupNode() {
 /* Ritmo da fala dela. O Live não tem controle de velocidade: vai pelas instruções (11/11/2026: no 1º teste ele achou rápido). */
 const LIVE_PACES = [
   ["normal", "Normal", "Speak at a relaxed, natural pace and articulate clearly."],
-  ["calmo", "Calmo", "Speak noticeably SLOWER than a native speaker normally would (about 75% of normal speed), articulate every word, and make a short pause after each sentence. Never rush, even when you are excited."],
-  ["devagar", "Bem devagar", "Speak VERY slowly (about 60% of normal speed), like someone dictating to a beginner: every word clearly separated, a clear pause after each sentence, at most about 8 words per sentence. Never speed up."]];
+  ["calmo", "Calmo", "Speak noticeably SLOWER than a native speaker normally would (about 75% of normal speed), keep words connected within short thought groups and pause briefly between ideas. Use natural German stress and let your pitch reflect the meaning."],
+  ["devagar", "Bem devagar", "Speak VERY slowly (about 60% of normal speed), in short connected phrases, with a clear pause between ideas and about 8 words per sentence at most. Keep the melody of spoken German."]];
 function livePace() { const p = settings.convLivePace; return LIVE_PACES.some(x => x[0] === p) ? p : "calmo"; }
+// Exemplos de registro para a ligação. Nunca fazem parte da avaliação.
+function liveEverydayLines(level, formal) {
+  const examples = {
+    A1: ["Ach so!", "Na klar!", "Ach, wirklich?"],
+    A2: ["Mal sehen.", "Das kann ja sein.", formal ? "Das kommt darauf an." : "Kommt drauf an."],
+    B1: [formal ? "Das ist ja ärgerlich." : "Das ist ja blöd.", "Das wird schon.", "Das kommt mir bekannt vor."],
+    B2: ["Da bin ich mir nicht so sicher.", "Das ist so eine Sache.", "Das wäre mir ehrlich gesagt zu viel."]
+  };
+  const register = formal
+    ? "Keep polite spoken German and Sie throughout. Prefer restrained reactions. No slang or familiar terms of address."
+    : "Use conversational standard German with du. Ordinary contractions are fine. Avoid exaggerated dialect.";
+  const cues = {
+    A1:"Use common concrete words. Let a very short reaction stand alone. Avoid opaque idioms.",
+    A2:"Let context make a familiar expression clear. Use particles like mal in a request or ja for shared knowledge sparingly.",
+    B1:"You can soften disagreement with eigentlich or show surprise with denn in a question. Let one example emerge from the situation.",
+    B2:"Use understatement, nuance and occasional gentle irony when the mood allows. Keep the meaning recoverable from context."
+  };
+  return [
+    register, cues[level] || cues.A1,
+    "Examples of register only: " + (examples[level] || examples.A1).join(" / ") +
+      " Use a phrase only if it really fits. Vary your openings and leave turns without fillers. Never list these examples or drill them.",
+    "If he struggles with an expression, rephrase the same idea in plain German and let him respond. Keep the conversation on his subject."
+  ];
+}
 function liveSystemPrompt(base, pace = livePace(), topic = conv.topic) {
   const lang = topic && topic.teacher && typeof profLiveLanguage === "function" ? profLiveLanguage() + " " : "Speak ONLY German, never English or Portuguese, even if he uses them. ";
   return base + "\n\nThis is a LIVE VOICE CALL with Luiz (German level " + convLevel() + "). " + lang +
@@ -91,20 +115,37 @@ function livePlayer(phone = false) {
 /* Microfone contínuo a 16 kHz (mesmo worklet do detector de voz), em pedaços de 100 ms. */
 async function liveMic(onChunk) {
   const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
-  const ctx = new AudioContext({sampleRate: 16000});
-  await ctx.audioWorklet.addModule("vad-worklet.js");
-  const src = ctx.createMediaStreamSource(stream), node = new AudioWorkletNode(ctx, "satz-vad"), mute = ctx.createGain();
-  mute.gain.value = 0;
-  src.connect(node).connect(mute).connect(ctx.destination);
-  let acc = new Int16Array(LIVE_CHUNK), n = 0;
-  node.port.onmessage = e => {
-    if (typeof salaMic === "function") { let s = 0; for (const v of e.data) s += v * v; salaMic(Math.sqrt(s / e.data.length)); }
-    for (const v of e.data) {
-      acc[n++] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
-      if (n === LIVE_CHUNK) { onChunk(acc.buffer); acc = new Int16Array(LIVE_CHUNK); n = 0; }
+  let ctx;
+  try {
+    ctx = new AudioContext({sampleRate: 16000});
+    await ctx.audioWorklet.addModule("vad-worklet.js");
+    const src = ctx.createMediaStreamSource(stream), node = new AudioWorkletNode(ctx, "satz-vad", {processorOptions:{live:true}}), mute = ctx.createGain();
+    mute.gain.value = 0;
+    src.connect(node).connect(mute).connect(ctx.destination);
+    let acc = new Int16Array(LIVE_CHUNK), n = 0;
+    let epoch = 0, muted = true;
+    function setMuted(value) {
+      muted = !!value;
+      // Descarta o pacote parcial, os quadros em trânsito e o restante no worklet.
+      n = 0; acc.fill(0);
+      node.port.postMessage({epoch:++epoch, muted});
+      for (const track of stream.getTracks()) track.enabled = !muted;
+      if (muted && typeof salaMic === "function") salaMic(0);
     }
-  };
-  return {close() { node.port.onmessage = null; stream.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {}); }};
+    node.port.onmessage = ({data}) => {
+      if (muted || data.epoch !== epoch) return;
+      if (typeof salaMic === "function") { let s = 0; for (const v of data.samples) s += v * v; salaMic(Math.sqrt(s / data.samples.length)); }
+      for (const v of data.samples) {
+        acc[n++] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
+        if (n === LIVE_CHUNK) { onChunk(acc.buffer); acc = new Int16Array(LIVE_CHUNK); n = 0; }
+      }
+    };
+    return {setMuted, close() { node.port.onmessage = null; stream.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {}); }};
+  } catch (error) {
+    stream.getTracks().forEach(t => t.stop());
+    if (ctx) ctx.close().catch(() => {});
+    throw error;
+  }
 }
 /* Rascunho do balão enquanto a fala chega (o Gemini transcreve aos pedaços). */
 function liveDraft(who) {
@@ -152,29 +193,33 @@ function liveEvent(e) {
   if (!L || !e) return;
   if (e.type === "ready") {
     L.ready = true;
-    if (L.reconnecting) { L.reconnecting = false; liveStatus(); return; }
+    if (L.reconnecting) { L.reconnecting = false; L.mic?.setMuted(L.muted); liveStatus(); return; }
     liveStatus();
     if (!L.mic) liveMic(buf => { if (conv.live === L && !L.muted) window.satzDesktop.liveAudio(buf).catch(() => {}); })
-      .then(m => { if (conv.live === L) L.mic = m; else m.close(); })
+      .then(m => { if (conv.live === L) { L.mic = m; m.setMuted(L.muted || !L.ready); } else m.close(); })
       .catch(() => { setStatus("Acesso ao microfone negado ou indisponível.", "error"); });
     if (L.opening) { window.satzDesktop.liveText(L.opening).catch(() => {}); L.opening = ""; }
     return;
   }
   if (e.type === "in") {
-    if (L.herText && L.player.playing()) { /* ele começou a falar por cima: o Gemini manda “interrupted” em seguida */ }
-    if (!L.meAt) L.meAt = performance.now();
+    L.meAt = performance.now();
     L.meText += e.text; liveDraft("me"); return;
   }
   if (e.type === "out") {
     if (L.meText) liveCloseMe();
     L.awaiting = false;
-    if (!L.herText && L.meAt) { L.gaps.push(Math.round(performance.now() - L.meAt)); L.meAt = 0; }
     L.herText += e.text; liveDraft("her"); return;
   }
-  if (e.type === "audio") { if (L.meText) liveCloseMe(); L.awaiting = false; L.player.push(e.data); return; }
+  if (e.type === "audio") {
+    if (L.meText) liveCloseMe();
+    L.awaiting = false;
+    // Intervalo entre o último trecho transcrito e o primeiro pacote de áudio recebido.
+    if (L.meAt) { L.gaps.push(Math.round(performance.now() - L.meAt)); L.meAt = 0; }
+    L.player.push(e.data); return;
+  }
   if (e.type === "interrupted") { L.player.stop(); L.interruptions++; liveCloseHer(true); return; }
   if (e.type === "turnComplete") { if (L.meText) liveCloseMe(); liveCloseHer(false); return; }
-  if (e.type === "reconnecting") { L.reconnecting = true; L.ready = false; liveStatus(); return; }
+  if (e.type === "reconnecting") { L.reconnecting = true; L.ready = false; L.mic?.setMuted(true); liveStatus(); return; }
   if (e.type === "goAway") return;
   if (e.type === "model") { liveModelTag(e.model); return; }
   if (e.type === "error" || e.type === "closed") {
@@ -237,13 +282,14 @@ function liveEnd(only) {
 }
 /* No meio da ligação: ela passa a falar mais devagar (pedido por texto, como ele mesmo faria) e o ritmo fica guardado
    para as próximas ligações (Normal → Calmo → Bem devagar). */
-const LIVE_SLOWER = "(Hinweis, nicht vorlesen: Bitte sprich ab jetzt deutlich langsamer, Wort für Wort, mit kleinen Pausen zwischen den Sätzen. Sag nur kurz „Klar, langsamer“ und mach dann ganz normal weiter.)";
+const LIVE_SLOWER = "(Hinweis, nicht vorlesen: Sprich bitte ab jetzt langsamer, in kurzen, zusammenhängenden Sätzen. Mach kleine Pausen zwischen den Gedanken. Wiederhole den letzten Gedanken einfacher, ohne den Hinweis zu kommentieren.)";
 function liveSlower() {
   const L = conv.live;
   if (!L || !L.ready) return;
   const i = LIVE_PACES.findIndex(x => x[0] === livePace());
   if (i < LIVE_PACES.length - 1) { settings.convLivePace = LIVE_PACES[i + 1][0]; saveSettings(); }
-  if (L.herText) { L.player.stop(); liveCloseHer(true); }
+  if (L.player.playing()) L.player.stop();
+  if (L.herText) liveCloseHer(true);
   window.satzDesktop.liveText(LIVE_SLOWER).catch(() => {});
   L.slowerAsked = (L.slowerAsked || 0) + 1;
   liveSlowerLabel();
@@ -257,6 +303,7 @@ function liveToggleMic() {
   const L = conv.live;
   if (!L) return false;
   L.muted = !L.muted;
+  L.mic?.setMuted(L.muted || !L.ready);
   liveStatus();
   return true;
 }
@@ -264,7 +311,8 @@ function liveToggleMic() {
 function liveSendTyped(text) {
   const L = conv.live;
   if (!L || !L.ready) return false;
-  if (L.herText) { L.player.stop(); liveCloseHer(true); }
+  if (L.player.playing()) L.player.stop();
+  if (L.herText) liveCloseHer(true);
   L.meText = text;
   liveCloseMe(false);
   window.satzDesktop.liveText(text).catch(() => {});

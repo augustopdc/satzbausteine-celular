@@ -459,22 +459,11 @@ function exBaseList() {
 }
 function exTopicList(topic) {
   const all = exBaseList();
-  if (!exBase.topics.has(topic)) exBase.topics.set(topic, all.filter(c => topicsFor(c).includes(topic) || (EX_FORM_TOPICS.includes(topic) && formItem(c, topic))));
+  if (!exBase.topics.has(topic)) exBase.topics.set(topic, all.filter(c => {
+    const {topics, forms} = topicData(c);
+    return topics.includes(topic) || (forms ? forms.includes(topic) : EX_FORM_TOPICS.includes(topic) && formItem(c, topic));
+  }));
   return exBase.topics.get(topic);
-}
-/* Depois de abrir o app, adianta em pedaços pequenos o que a Gramática precisa, para a primeira abertura não travar. */
-function gramPrewarm() {
-  const wait = fn => typeof requestIdleCallback === "function" ? requestIdleCallback(fn, {timeout: 100}) : setTimeout(fn, 30);
-  const list = cards, topics = [...GRAMMAR_BY_ID.keys()];
-  let i = 0, k = 0;
-  const step = () => {
-    if (list !== cards) return;
-    const end = performance.now() + 8;
-    while (i < list.length && performance.now() < end) topicsFor(list[i++]);
-    while (i >= list.length && k < topics.length && performance.now() < end) exTopicList(topics[k++]);
-    if (i < list.length || k < topics.length) wait(step); else topicCards(topics[0]);
-  };
-  wait(step);
 }
 function exPool(topic) {
   const list = topic ? gramWindow(exTopicList(topic)) : gramWindow(exBaseList());
@@ -514,6 +503,8 @@ function sanitizeGram(src) {
     const hl = typeof s.h === "string" && /^[s12m]*$/.test(s.h) ? s.h.slice(-20) : "";
     if (n) out.topics[id] = Object.assign({ok, n, at: Number(s.at) || 0}, r ? {r} : {}, hl ? {h: hl} : {});
   }
+  const tries = motorHistory(src.tries);
+  if (tries.length) out.tries = tries;
   // Seus erros já reescritos certo (gramatica-erros.js): chave curta → quantas vezes.
   if (src.fixed && typeof src.fixed === "object") for (const [k, f] of Object.entries(src.fixed)) {
     const n = Math.max(0, Math.round(Number(f && f.n) || 0));
@@ -528,6 +519,8 @@ const GRAM_RECENT = 10, GRAM_RECENT_KEEP = 20;
 function mergeGram(local, incoming) {
   const out = sanitizeGram(local);
   const inc = sanitizeGram(incoming);
+  const tries = motorHistory([...(out.tries || []), ...(inc.tries || [])]);
+  if (tries.length) out.tries = tries;
   for (const [id, s] of Object.entries(inc.topics)) if (!out.topics[id] || s.n > out.topics[id].n) out.topics[id] = s;
   for (const [k, f] of Object.entries(inc.fixed || {})) if (!(out.fixed || {})[k] || f.n > out.fixed[k].n) (out.fixed || (out.fixed = {}))[k] = f;
   return out;
@@ -730,9 +723,9 @@ function exKey(e) {
   return false;
 }
 /* Topo da tela Gramática: a Aula de hoje (gramatica-aula.js). */
-function renderGrammarTrain() {
+function renderGrammarTrain(infos) {
   const box = $("grammarTrain");
-  if (box) aulaHero(box);
+  if (box) aulaHero(box, infos);
 }
 /* ---------- Tela inicial da Gramática (24/10/2026): “Agora”, “Em seguida” e as famílias recolhidas ----------
    Capítulo do Nicos Weg (índice global: A1 1–18, A2 = 19 + cap.) em que cada tópico entra. É aproximado: alguns aparecem aos
@@ -862,7 +855,7 @@ function gramFamilyNote(list) {
   return parts.length ? parts.join(" · ") : list.length + " tópicos";
 }
 /* Lista de todos os tópicos, abertos e agrupados pelo que você quer fazer (gramatica-aula.js). */
-function renderGrammarHome(box) { gramGoalsList(box); }
+function renderGrammarHome(box, infos) { gramGoalsList(box, infos); }
 const gram = {familiesOpen: null};
 /* Linha de estado no topo do tópico aberto. */
 function gramInfoLine(id) {

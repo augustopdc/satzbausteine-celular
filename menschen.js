@@ -33,23 +33,24 @@ async function msLoadInfo() {
     const r = await fetch("menschen/faixas");
     menschen.info = r.ok ? await r.json() : {tracks: {}};
   } catch (e) { menschen.info = {tracks: {}}; }
-  if (currentView === "menschen" && !menschen.track && !menschen.passo) renderMenschen();
+  if (currentView === "menschen" && !menschen.track && !menschen.passo && !menschen.album) renderMenschen();
 }
 
 /* Dentro de um passo ou de uma faixa, o cabeçalho da tela (Menschen A2 / Menschen) some: o passo já tem o seu, com
    “‹ Lektion N”. Chamado pelo renderMenschen, pelo msClosePasso e pelo showView. */
 function msOpenMark() {
-  document.body.classList.toggle("ms-open", typeof currentView !== "undefined" && currentView === "menschen" && !!(menschen.passo || menschen.track));
+  document.body.classList.toggle("ms-open", typeof currentView !== "undefined" && currentView === "menschen" && !!(menschen.passo || menschen.track || menschen.album));
 }
 function renderMenschen() {
   const box = $("menschenRoot");
   msOpenMark();
   if (!box) return;
-  if (!menschen.view) menschen.view = msCurrent();
+  if (!menschen.view) { menschen.view = msCurrent(); msOpenMark(); }
   msLoadInfo();
   if (menschen.passo && typeof msPassoView === "function") return msPassoView(box);
   if (menschen.track) return msTrackView(box);
   const l = msLessonData(menschen.view), cur = msCurrent();
+  if (l.n === 1 && menschen.album) return msAlbumPage(box);
   const stepBtn = x => h("button", {class: "ms-step" + (x.n === cur ? " current" : "") + (x.n < cur ? " done" : ""), type: "button", role: "tab",
     "aria-selected": String(x.n === l.n), title: "Menschen " + msBook(x.n) + ", Lektion " + x.n + ": " + x.tema, onclick: () => { menschen.view = x.n; menschen.wordOpen = null; renderMenschen(); }}, String(x.n));
   const strip = h("div", {class: "ms-strip", role: "tablist", "aria-label": "Lições"},
@@ -64,6 +65,10 @@ function renderMenschen() {
       : h("button", {class: "small", type: "button", onclick: () => msSetLesson(l.n)}, "Estou nesta lição"));
   const blocks = [msGoalsBlock(l), msCardsBlock(l), msGramBlock(l), msAudioBlock(l), msWordsBlock(l), msTalkBlock(l)].filter(Boolean);
   // Lição com aula preparada: a porta é a aula (passos na ordem do livro); o material solto fica em “Tudo da lição”.
+  if (l.n === 1 && l.passos && typeof msAulaHome === "function") {
+    const [course, more] = msAulaHome(l, blocks);
+    return fill(box, strip, msAlbumHome(l,course), head, course, more);
+  }
   if (l.passos && typeof msAulaHome === "function") return fill(box, strip, head, ...msAulaHome(l, blocks));
   fill(box, strip, head, h("div", {class: "ms-grid"}, ...blocks));
 }
@@ -258,6 +263,12 @@ function msAudio() {
   return menschen.audio;
 }
 function msStop() {
+  if (menschen.album) msAlbumStop();
+  if (menschen.role) {
+    msRoleCancel(menschen.role);
+    menschen.role = null;
+    if (menschen.mode === "papel") menschen.mode = "ouvir";
+  }
   if (menschen.audio) menschen.audio.pause();
   menschen.until = null;
   menschen.onUntil = null;
@@ -390,6 +401,149 @@ function msCleanRepeat(expected, heard) {
   const pct = d.total ? (d.correct - d.near * .5) / d.total : 0, extra = d.ops.filter(o => o[0] === "del").length;
   return {heard: cleaned, pct, extra, ok: !!cleaned && pct >= .85 && extra <= 1};
 }
+// Piloto local da faixa 02. Limites em segundos, nas pausas entre turnos.
+// Recusar outra edição em vez de tocar cortes incompatíveis.
+function msRolePlan(id, data) {
+  if (id !== "kb-02" || !data?.annotated) return null;
+  const turns = [];
+  for (const line of data.sents) {
+    const who = msSpeakerLabel(line.q);
+    if (!who || line.cue) continue;
+    let turn = turns[turns.length - 1];
+    if (!turn || turn.name !== who.name) {
+      turn = {name:who.name, lines:[]};
+      turns.push(turn);
+    }
+    turn.lines.push(line);
+  }
+  const cuts = [11.9,14.95,24.15,25.88,27.2,31.3,39.55,43.92,48.87,53.68,61.6,66.73,72.5];
+  if (turns.length !== cuts.length - 1) return null;
+  const roles = [turns[1].name, turns[2].name];
+  for (let i=0; i<turns.length; i++) {
+    const t = turns[i];
+    if (i && t.name !== roles[(i-1)%2]) return null;
+    if (!i && roles.includes(t.name)) return null;
+    t.start = cuts[i]; t.end = cuts[i+1];
+    if (!t.lines.every(x => x.s >= t.start*1000 - 300 && x.e <= t.end*1000 + 300 && x.e > x.s)) return null;
+  }
+  return {turns, roles};
+}
+function msRoleCancel(r) {
+  r.run++;
+  if (r.source) { r.source.onended = null; r.source.stop(); r.source = null; }
+  if (r.clip) { r.clip.stop(); r.clip = null; }
+  if (r.ctx) { r.ctx.close().catch(()=>{}); r.ctx = null; }
+  r.buffer = r.mine = null;
+}
+async function msRolePlay(r, compare = "") {
+  if (menschen.role !== r || r.busy) return;
+  const run = ++r.run;
+  const current = () => menschen.role === r && r.run === run;
+  const t = r.turns[compare === "previous" ? r.i-1 : r.i];
+  r.busy = "ouvindo"; r.error = ""; msRenderPlayer();
+  try {
+    stopAudio();
+    const ctx = r.ctx || (r.ctx = new AudioContext());
+    await ctx.resume();
+    if (!current()) return;
+    if (!r.buffer) {
+      const response = await fetch("menschen/audio/kb-02");
+      if (!response.ok) throw Error();
+      const data = await response.arrayBuffer();
+      if (!current()) return;
+      const buffer = await ctx.decodeAudioData(data);
+      if (!current()) return;
+      if (Math.abs(buffer.duration - 78.08) > .5) throw Error();
+      r.buffer = buffer;
+    }
+    const mine = compare === "mine";
+    const buffer = mine ? await ctx.decodeAudioData(await r.mine.arrayBuffer()) : r.buffer;
+    if (!current()) return;
+    const source = r.source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.onended = () => {
+      if (!current()) return;
+      r.source = null; r.busy = "";
+      if (!compare) msRoleAdvance(r); else msRenderPlayer();
+    };
+    if (mine) source.start(); else source.start(0,t.start,t.end-t.start);
+  } catch {
+    if (!current()) return;
+    r.busy = ""; r.source = null;
+    r.error = "Não consegui reproduzir o trecho. Confira o áudio ou tente novamente.";
+    msRenderPlayer();
+  }
+}
+function msRoleAdvance(r) {
+  if (menschen.role !== r || r.busy) return;
+  r.i++; r.mine = null; r.error = "";
+  const t = r.turns[r.i];
+  if (t && t.name !== r.name) msRolePlay(r);
+  else msRenderPlayer();
+}
+async function msRoleRecord(r) {
+  if (r.busy || menschen.role !== r) return;
+  const run = ++r.run;
+  r.busy = "abrindo"; r.error = ""; msRenderPlayer();
+  try {
+    const clip = await startClip(30000);
+    if (r.run !== run) { if (clip) clip.stop(); return; }
+    if (!clip) throw Error();
+    r.clip = clip; r.busy = "gravando"; msRenderPlayer();
+    const blob = await clip.done;
+    if (r.run !== run) return;
+    if (!blob?.size) throw Error();
+    r.mine = blob;
+  } catch {
+    if (r.run !== run) return;
+    r.error = "Gravação indisponível. Você pode responder em voz alta sem gravar.";
+  }
+  r.clip = null; r.busy = ""; msRenderPlayer();
+}
+function msRoleView(plan) {
+  const r = menschen.role;
+  const button = (label, fn, primary=false) => h("button", {type:"button",class:primary?"primary":"small",onclick:fn},label);
+  const choose = () => msSetMode("papel");
+  if (!r) return h("div",{class:"ms-listen"},
+    h("h3",{text:"Quem você quer interpretar?"}),
+    h("p",{text:"Ouça os outros personagens. Na sua vez, fale sem pressa e escolha quando continuar."}),
+    h("div",{class:"row"}, ...plan.roles.map(name=>button(name,()=>{
+      const state = menschen.role = {...plan,name,i:0,run:0};
+      msRolePlay(state);
+    }))));
+  const t = r.turns[r.i];
+  if (!t) return h("div",{class:"ms-listen"},
+    h("h3",{text:r.free ? "Fim do improviso" : "Fim da cena"}),
+    h("p",{text:"Na próxima rodada, mantenha os outros personagens e invente respostas diferentes. O áudio deles continua o mesmo."}),
+    h("div",{class:"row"},button("Improvisar",()=>{r.free=true; r.i=0; msRolePlay(r);},true),button("Trocar de papel",choose)));
+  const mine = t.name === r.name;
+  const earlier = r.turns.slice(0,r.i).filter(x=>x.name===r.name).length;
+  const total = r.turns.filter(x=>x.name===r.name).length;
+  const pause = () => {
+    r.run++; r.source?.stop(); r.source=null; r.busy=""; msRenderPlayer();
+  };
+  return h("div",{class:"ms-listen"},
+    msCounter("Suas respostas", earlier,total),
+    h("h3",{"aria-live":"polite",text:r.busy==="gravando"?"Gravando…":r.busy==="abrindo"?"Abrindo microfone…":r.busy?"Ouvindo…":mine?"Sua vez · "+r.name:"Vez de "+t.name}),
+    r.error ? h("p",{role:"alert",text:r.error}) : null,
+    mine && !r.busy ? [
+      h("p",{text:r.free ? "Responda à sua maneira. Mude um detalhe da história." : "Responda em voz alta. Se precisar, consulte a pista."}),
+      h("details",null,h("summary",null,"Pista em português"),h("p",{text:t.lines.map(x=>x.pt).join(" ")})),
+      h("details",null,h("summary",null,"Ver fala original"),h("p",{lang:"de",class:"aula-pt",text:t.lines.map(x=>x.t).join(" ")})),
+      h("div",{class:"row"},button("Já respondi",()=>msRoleAdvance(r),true),
+        button("Repetir interlocutor",()=>msRolePlay(r,"previous")),
+        button("Ouvir original",()=>msRolePlay(r,"original")),
+        r.mine ? button("Ouvir minha voz",()=>msRolePlay(r,"mine")) : null,
+        canRecord() ? button(r.mine?"Gravar de novo":"Gravar minha fala",()=>msRoleRecord(r)) : null),
+      h("p",{class:"muted small-text",text:"Gravação opcional de até 30 segundos. Fica só nesta rodada e é descartada ao avançar."})
+    ] : null,
+    h("div",{class:"row"},
+      r.clip ? button("Parar gravação",()=>r.clip.stop(),true) : null,
+      r.busy==="ouvindo" ? button("Interromper",pause) : null,
+      !mine && !r.busy ? button("Reiniciar fala",()=>msRolePlay(r),true) : null,
+      button("Trocar de papel",choose)));
+}
 function msSetMode(k) { msStop(); Object.assign(menschen, {mode: k, dk: 0, pop: null, rres: null}); msRenderPlayer(); }
 function msRenderPlayer() {
   const box = $("msPlayer"), t = menschen.track;
@@ -399,9 +553,12 @@ function msRenderPlayer() {
     h("button", {type: "button", "aria-pressed": String(menschen.mode === k), onclick: () => msSetMode(k)}, label)));
   if (!d) return fill(box, seg, h("p", {class: "muted", text: "Carregando o texto…"}));
   if (d.error || !d.sents.length) return fill(box, seg, h("p", {class: "muted", text: "Esta faixa ainda não tem texto."}));
+  const plan = msRolePlan(t.id,d);
+  if (plan && menschen.mode === "papel") return fill(box,seg,msRoleView(plan));
+  const roleBtn = plan ? h("button",{id:"msRole",type:"button",class:"small",onclick:()=>msSetMode("papel")},"Assumir um papel") : null;
   const help = h("p", {class: "ms-help", text: MS_MODE_HELP[t.uso === "pausas" && menschen.mode === "ler" ? "pausas" : menschen.mode]});
   const body = {ouvir: msListenView, ler: msReadView, denovo: msReadView, repetir: msRepeatView, ditado: msDictation}[menschen.mode](d);
-  fill(box, seg, help, body);
+  fill(box, seg, roleBtn, help, body);
   msSyncPlay();
   // No passo da aula, o “Próximo” do rodapé só fica verde depois de ouvir a cena inteira.
   const foot = document.querySelector("#menschenRoot .ms-ouvir > .ms-foot .ms-next");
@@ -497,7 +654,7 @@ function msRepeatView(d) {
     phase === "conferindo" ? h("p", {class: "muted", text: "Conferindo o que você disse…"}) : null,
     phase === "falar" ? h("p", {class: "gb-turn-title"}, icon("speech", 18), "Agora repita em voz alta.") : null,
     r ? h("div", {class: "ms-rep-res " + (r.ok ? "ok" : "no")},
-      h("p", {class: "aula-status", text: !r.heard ? "Não ouvi nada." : r.ok ? "Igual!" : "Quase: compare (verde = igual ao que você disse)."}),
+      h("p", {class: "aula-status", text: !r.heard ? "Não ouvi nada." : r.ok ? "A transcrição ficou próxima do original. Isso não avalia a pronúncia." : "Compare com o que o app transcreveu. As palavras em verde coincidem."}),
       r.heard ? diffLine(s.t, r.heard).line : null,
       r.echo ? h("p", {class: "muted small-text", text: "O app ouviu a frase duas vezes (eco do alto-falante): contei uma vez só."}) : null) : null,
     h("div", {class: "row"},
@@ -573,7 +730,7 @@ function msDictation(d) {
   const result = h("div", {id: "msDkResult"});
   const keys = typeof umlautRow === "function" ? umlautRow(input) : null;
   const checkRow = h("div", {class: "row"});
-  const next = () => { menschen.dk = (pos + 1) % order.length; msRenderPlayer(); setTimeout(() => { msPlayFrom(order[menschen.dk], true); const el = $("msDkInput"); if (el) el.focus(); }, 50); };
+  const next = () => { menschen.dk = (pos + 1) % order.length; msRenderPlayer(); setTimeout(() => { if (menschen.mode !== "ditado" || menschen.data !== d) return; msPlayFrom(order[menschen.dk], true); const el = $("msDkInput"); if (el) el.focus(); }, 50); };
   const check = () => {
     const typed = input.value.trim();
     if (!typed) { input.focus(); return; }
@@ -594,4 +751,121 @@ function msDictation(d) {
     h("div", {class: "row ms-dk-listen"}, h("button", {class: "ms-hear", type: "button", onclick: () => msPlayFrom(i, true)}, ...iconText("volume", "Ouvir a frase")),
       h("button", {class: "quiet small", type: "button", onclick: next}, "Pular")),
     input, keys, checkRow, result);
+}
+
+// Álbum de família · percurso livre da primeira lição. As atividades do curso têm progresso próprio.
+function msAlbumArt(which,caption) {
+  const desc = ["Rua em Freiburg","Fotografias sobre a mesa","Conversa em um café","Casal na varanda"];
+  return h("figure",{class:"ma-figure"+(caption?" ma-photo":"")},
+    h("div",{class:"ma-art ma-art-"+which,role:"img","aria-label":desc[which]}),
+    caption ? h("figcaption",{text:caption}) : null);
+}
+function msAlbumButton(text,fn,primary=false) {
+  return h("button",{type:"button",class:primary?"primary ma-cta":"quiet ma-link",onclick:fn},text);
+}
+function msAlbumHome(l,course) {
+  const next=msNextPasso(l);
+  return h("section",{class:"ma ma-home ma-split"},
+    h("div",null,h("p",{class:"ma-tag",text:"Menschen A2.1  /  Lição 01"}),
+      h("h2",null,"Guten Tag, ",h("em",{text:"Luiz."})),
+      h("p",{text:"Hoje você vai contar uma história de família em alemão. Tudo começa com uma fotografia."}),
+      h("div",{class:"row"},msAlbumButton("Abrir álbum de família →",()=>msAlbumGo(1),true),
+        msAlbumButton(next?"Ir ao passo "+(l.passos.indexOf(next)+1):"Rever os passos",()=>course.scrollIntoView({block:"start",behavior:scrollBehavior()})))),
+    msAlbumArt(0));
+}
+function msAlbumStop() {
+  const a=menschen.album;
+  if (!a) return;
+  a.token++;
+  if (a.clip) a.clip.stop();
+  if (a.url) URL.revokeObjectURL(a.url);
+  if (a.player) a.player.pause();
+  a.clip=null; a.url=null; a.player=null; a.pending=false;
+  stopAudio();
+}
+function msAlbumGo(page) {
+  msAlbumStop();
+  menschen.album=page?{page,token:0,k:0}:null;
+  renderMenschen();
+  window.scrollTo(0,0);
+  $("menschenRoot").querySelector(".ma h2")?.focus({preventScroll:true});
+}
+function msAlbumPage(box) {
+  const a=menschen.album, page=a.page, btn=msAlbumButton;
+  const names=["Curso","Abertura","Gramática","Escuta","Sua vez","Encerramento"];
+  const at=(label,n,primary=false)=>btn(label,()=>msAlbumGo(n),primary);
+  const tag=text=>h("p",{class:"ma-tag",text});
+  const title=(first,last)=>h("h2",{tabindex:"-1"},first," ",h("em",{text:last}));
+  const links=(rows)=>h("div",{class:"ma-list"},...rows.map(([label,n],i)=>at("0"+(i+1)+"     "+label,n)));
+  const split=(...kids)=>h("div",{class:"ma-split"},...kids);
+  const row=(...kids)=>h("div",{class:"row"},...kids);
+  let body;
+  if (page===1) {
+    body=split(msAlbumArt(1,"Meine Großeltern · Ponta Grossa"),
+      h("div",null,tag("Lektion 01  /  Álbum de família"),title("Uma foto,","uma história."),
+        h("p",{text:"Imagine que você está num café com uma amiga. Ela vê uma foto dos seus avós e quer saber mais."}),
+        links([["Contar algo no passado",2],["Ouvir a conversa no café",3],["Apresentar seus avós",4]]),
+        at("Começar →",2,true)));
+  } else if (page===2) {
+    const examples=[
+      [["Ich","habe","meine Großeltern","besucht."],["Quem","Auxiliar","Quem recebeu a visita","Particípio"],"Visitei meus avós.","O auxiliar habe vem na segunda posição. O particípio besucht fecha a frase."],
+      [["Gestern","bin","ich nach Hause","gefahren."],["Quando","Auxiliar","Quem e para onde","Particípio"],"Ontem fui para casa.","Gestern ocupa a primeira posição. O auxiliar bin vem antes de ich e gefahren fecha a frase."]];
+    const [words,labels,pt,note]=examples[a.k];
+    body=h("div",{class:"ma-center"},tag("Gramática  /  Perfekt"),title("Um verbo em","duas partes."),
+      h("div",{class:"ma-example"},...words.map((w,i)=>h("div",null,h("b",{lang:"de",text:w}),h("small",{text:labels[i]})))),
+      h("p",{text:pt}),row(btn("Trocar exemplo",()=>{stopAudio();a.k=1-a.k;msAlbumPage(box);}),btn("Ouvir",()=>speak(words.join(" ")))),
+      h("div",{class:"ma-note"},msAlbumArt(1),h("p",{text:note})));
+  } else if (page===3) {
+    const lines=[["Lea","Wer ist das auf dem Foto?","Quem está na foto?"],["Luiz","Das sind meine Großeltern, Antônio und Irene.","São meus avós, Antônio e Irene."],
+      ["Lea","Wo wohnen die beiden?","Onde os dois moram?"],["Luiz","Sie wohnen in Ponta Grossa.","Eles moram em Ponta Grossa."]];
+    const [who,de,pt]=lines[a.k];
+    const change=d=>{stopAudio();a.k=(a.k+d+lines.length)%lines.length;msAlbumPage(box);};
+    const translation=h("p",{hidden:true,text:pt});
+    body=split(msAlbumArt(2),h("div",null,tag("Escuta  /  Um café em Freiburg"),
+      h("p",{text:who+" · "+(a.k+1)+" de "+lines.length}),h("h2",{lang:"de",tabindex:"-1",text:"„"+de+"“"}),
+      translation,row(btn("Anterior",()=>change(-1)),btn(iconText("play","Ouvir"),()=>speak(de),true),btn("Próxima",()=>change(1))),
+      row(btn("Tradução",()=>{translation.hidden=!translation.hidden;}),btn("Ouvir devagar",()=>speak(de,true)))));
+  } else if(page===4) {
+    const status=h("p",{"aria-live":"polite",text:"Toque para gravar até 30 segundos."});
+    const listen=h("div");
+    const record=btn(iconText("mic","Gravar minha fala"),async()=>{
+      if(a.clip){a.clip.stop();return;}
+      if(a.pending)return;
+      msAlbumStop();
+      fill(listen);
+      const token=a.token;
+      a.pending=true;
+      try{
+        const clip=await startClip(30000);
+        if(a.token!==token){clip?.stop();return;}
+        if(!clip)throw Error();
+        a.clip=clip;
+        status.textContent="Gravando…";
+        fill(record,iconText("stop","Parar gravação"));
+        const blob=await clip.done;
+        if(a.token!==token)return;
+        if(!blob.size)throw Error();
+        a.url=URL.createObjectURL(blob);
+        a.player=h("audio",{src:a.url,controls:true});
+        fill(listen,a.player);
+        status.textContent="Ouça sua fala. A gravação é descartada ao sair.";
+      }catch{
+        if(a.token===token)status.textContent="Microfone indisponível. Você pode praticar em voz alta.";
+      }finally{
+        if(a.token===token){a.clip=null;a.pending=false;fill(record,iconText("mic","Gravar de novo"));}
+      }
+    },true);
+    body=split(msAlbumArt(3,"Antônio & Irene"),h("div",{class:"ma-center"},tag("Sua vez  /  Produção oral"),title("Quem está","na foto?"),
+      h("p",{text:"Apresente seus avós a uma amiga e diga onde eles moram. Duas frases bastam."}),
+      row(record),status,listen,h("details",null,h("summary",{text:"Preciso de uma pista"}),h("p",{lang:"de",text:"Das sind meine … Sie wohnen in …"}))));
+  } else {
+    body=split(h("div",null,tag("Lektion 01  /  Fim do álbum"),title("Agora, conte","do seu jeito."),
+      h("p",{text:"Imagine que a foto ficou em casa. O que você contaria sobre seus avós sem olhar as pistas?"}),
+      links([["Apresentar alguém da família",4],["Contar como foi uma visita",2],["Responder a uma pergunta",3]]),
+      at("Recontar em voz alta",4,true)),msAlbumArt(3));
+  }
+  fill(box,h("section",{class:"ma ma-page"},
+    h("div",{class:"ma-bar"},at("← Menschen",0),tag("Álbum de família  /  "+names[page])),
+    body,h("div",{class:"ma-bar"},at("← Voltar",page-1),h("small",{text:page+" de 5"}),
+      at(page===5?"Voltar ao curso":names[page+1]+" →",page===5?0:page+1))));
 }

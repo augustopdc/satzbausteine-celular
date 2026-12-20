@@ -21,8 +21,8 @@ const FSP_AREAS = [
 const FSP_ATTITUDES = [
   ["apresentou", "Cumprimentou, disse o próprio nome e a função"],
   ["resumiu", "Resumiu o que ouviu e confirmou com o paciente"],
-  ["proximos", "Explicou os próximos passos em linguagem leiga"],
-  ["respondeu", "Respondeu com calma à preocupação do paciente"]];
+  ["proximos", "Mencionou uma ação planejada"],
+  ["respondeu", "Falou após a pergunta do paciente"]];
 
 const FSP_CASOS = [
   {id: "becker", exam: "fsp-a-1", titulo: "Dor torácica", nome: "Klaus Becker", artigo: "der Patient", idade: 58, voz: "charon",
@@ -138,10 +138,10 @@ function fspFound(caso, turns) {
 const FSP_ATT_RULES = {
   apresentou: /\b(ich bin|mein name ist|ich hei(ss|ß)e)\b.*\b(arzt|ärztin|doktor|dr|assistenzarzt|assistenzärztin)\b|\b(arzt|ärztin|doktor|assistenzarzt|assistenzärztin)\b.*\b(ich bin|mein name)\b/i,
   resumiu: /zusammen(fassen|gefasst)|fasse .*zusammen|richtig verstanden|wenn ich (das|sie) richtig verstehe/i,
-  proximos: /\bwir (machen|werden|müssen|möchten|würden)\b|als nächstes|\b(ekg|blutabnahme|blut ab|röntgen|ultraschall|labor|untersuchung|untersuchen|magenspiegelung|ct)\b/i};
+  proximos: /\b(?:wir (?:machen|nehmen|untersuchen|planen|veranlassen|werden|müssen|möchten)|(?:jetzt|gleich|danach|als nächstes) (?:machen|nehmen|untersuchen|planen|veranlassen|werden) wir|ich (?:werde|untersuche|veranlasse))\b[^.!?]*\b(?:ekg|blut|röntgen|ultraschall|labor|untersuch\w*|magenspiegelung|ct|blutabnahme|sie genauer)\b/i};
 function fspAttitudes(caso, turns) {
   const doc = turns.filter(t => t.who === "me").map(t => t.de), done = new Set();
-  for (const [id, re] of Object.entries(FSP_ATT_RULES)) if (doc.some(d => re.test(d))) done.add(id);
+  for (const [id, re] of Object.entries(FSP_ATT_RULES)) if (doc.some(d => id === "proximos" ? d.split(/(?<=[.!?])/).some(part => !part.includes("?") && !/\b(?:nicht|kein\w*|gestern|früher)\b/i.test(part) && re.test(part)) : re.test(d))) done.add(id);
   // Respondeu: o médico falou depois da pergunta preocupada do paciente.
   const key = [...new Set(fspWords(caso.pergunta))];
   const asked = turns.findIndex(t => { if (t.who === "me") return false; const s = new Set(fspWords(t.de)); return key.filter(w => s.has(w)).length / key.length >= .5; });
@@ -196,7 +196,7 @@ function renderFspSummary(caso, ev, fb, {words, turns, secs, ok, pending = false
     h("h3", {text: "Anamnese · " + caso.nome}),
     h("p", {class: "muted", text: turns + (turns === 1 ? " fala sua" : " falas suas") + " · " + words + " palavras · " + formatDuration(secs) + (secs > 1200 ? " (na prova são 20 min)" : "")}),
     !ok ? h("p", {class: "notice warn", text: "A avaliação não saiu no formato esperado. A conversa foi registrada mesmo assim."}) : null,
-    h("div", {class: "fsp-score"}, h("strong", {text: ev.found + " de " + ev.total}), h("span", {text: " fatos descobertos (" + pct + "%)" + (best > 0 && Math.round(best * 100) > pct ? " · seu melhor: " + Math.round(best * 100) + "%" : "")})),
+    h("div", {class: "fsp-score"}, h("strong", {text: ev.found + " de " + ev.total}), h("span", {text: " fatos na fala do paciente (" + pct + "%)" + (best > 0 && Math.round(best * 100) > pct ? " · seu melhor: " + Math.round(best * 100) + "%" : "")})),
     fb.elogio ? h("p", {text: fb.elogio}) : null,
     h("h4", {text: "Áreas da anamnese"}),
     h("ul", {class: "fsp-areas"}, ...ev.areas.map(a => h("li", {class: a.found === a.total ? "ok" : a.found ? "part" : "miss"},

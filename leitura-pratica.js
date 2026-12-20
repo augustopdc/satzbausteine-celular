@@ -218,6 +218,71 @@ function readingShell(title, ...content) {
 }
 function bwExit() { bp.token++; reading.view = "text"; renderLibrary(); }
 function backToText() { bp.token++; if (bp.clip) { bp.clip.stop(); bp.clip = null; } stopReadingAudio(); reading.view = "text"; renderBook(); requestAnimationFrame(() => reading.sel >= 0 && scrollToSentence(reading.sel, "center")); }
+// Reencontros e revisão voluntária. Só usamos frases anteriores verificadas no livro aberto.
+function bwContexts(items, bookId, order, byId, ch, sel, word = "", lemma = "", now = Date.now()) {
+  if (!Number.isInteger(sel) || order[sel]?.ch !== ch) return [];
+  const lower = w => String(w || "").toLocaleLowerCase("de");
+  const hits = [];
+  for (const v of items) {
+    if (v.deleted || v.b !== bookId || v.t === "p" || !v.w || !v.sid || !v.s) continue;
+    const i = byId.get(v.sid), row = order[i];
+    if (!row || row.h || row.text !== v.s || i > sel) continue;
+    if (word) {
+      if (i === sel || v.t === "x" || row.text === order[sel].text) continue;
+      const base = lower(v.lema).replace(/^(der|die|das|sich)\s+/,"");
+      if (lower(v.w) !== lower(word) && !(lemma.length >= 4 && normWord(base) === normWord(lemma))) continue;
+    } else if (row.ch !== ch || !v.pt?.trim()) continue;
+    hits.push({v, i, ch: row.ch});
+  }
+  if (word) return hits.sort((a,b) => b.i - a.i).slice(0,1);
+  const rank = v => (v.due || 0) > now ? 2 : v.wr ? 0 : 1;
+  hits.sort((a,b) => rank(a.v) - rank(b.v) || b.i - a.i);
+  const seen = new Set(), chosen = [];
+  for (const {v} of hits) {
+    const key = lower(v.w);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    chosen.push(v);
+    if (chosen.length === 3) break;
+  }
+  return chosen;
+}
+function bwContextLine(v) {
+  const marked = new Set(v.t === "x" ? String(v.ks || "").split("-").filter(Boolean).map(Number) :
+    [v.wk ?? wordIndexIn(v.s, v.w)]);
+  let k = -1;
+  return h("p", {lang: "de", class: "rd-context-line"}, ...sentenceWords(v.s).map(p =>
+    /^[\p{L}\p{N}]/u.test(p) && marked.has(++k) ? h("mark", {text: p}) : p));
+}
+function bwQuickReview(menu) {
+  const host = menu.querySelector(".rd-quick");
+  if (!host || !reading.book) return;
+  const id = reading.book.id;
+  const list = bwContexts(savedWordsOf(id), id, reading.order, reading.byId, reading.ch, reading.sel);
+  host.hidden = !list.length;
+  if (!list.length) { fill(host); return; }
+  let index = 0;
+  const show = revealed => {
+    const v = list[index], last = index === list.length - 1;
+    const next = () => {
+      if (!revealed) show(true);
+      else if (!last) { index++; show(false); }
+      else { menu.open = false; menu.querySelector("summary").focus({preventScroll:true}); }
+    };
+    const action = h("button", {type:"button", class:"small primary", onclick:next},
+      !revealed ? "Ver sentido" : last ? "Voltar à leitura" : "Próxima");
+    fill(host,
+      h("span", {class:"muted small-text", text:"Revisão livre · " + (index+1) + " de " + list.length}),
+      bwContextLine(v),
+      h("p", {class:"small-text", text:revealed ? v.pt : "O que o trecho marcado quer dizer aqui?"}),
+      action);
+    action.focus({preventScroll:true});
+    menu.querySelector(".rd-cap-body").scrollTop = 0;
+  };
+  fill(host, h("button", {type:"button", class:"small", onclick:() => { stopReadingAudio(); updateReaderControls(); show(false); }},
+    "Revisar neste trecho · " + list.length),
+    h("span", {class:"muted small-text", text:"Sem alterar as datas de revisão."}));
+}
 function renderSavedWords() {
   reading.view = "words";
   const all = savedWordsOf(reading.book.id), list = all.filter(v => v.t !== "p"), spots = all.filter(v => v.t === "p");
@@ -577,9 +642,18 @@ const RD_PRACTICE_MEANS = {
 };
 /* Conversa com a IA sobre o capítulo: o texto do capítulo vai no prompt como referência. */
 function chapterText(ch, max = 3500) {
-  let out = "";
-  for (const s of reading.order) if (s.ch === ch && !s.h) { if (out.length + s.text.length + 1 > max) break; out += (out ? " " : "") + s.text; }
-  return out;
+  const end = reading.sel;
+  if (!Number.isInteger(end) || reading.order[end]?.ch !== ch) return "";
+  const parts = [];
+  for (let i = end; i >= 0 && reading.order[i].ch === ch; i--) {
+    const s = reading.order[i];
+    if (s.h || !s.text) continue;
+    const cost = s.text.length + (parts.length ? 1 : 0);
+    if (cost > max) break;
+    max -= cost;
+    parts.push(s.text);
+  }
+  return parts.reverse().join(" ");
 }
 /* Com quem conversar sobre o capítulo: a parceira de sempre ou um dos conhecidos (clube do livro, pessoas.js). */
 function renderBookTalkChoice() {

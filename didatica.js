@@ -259,14 +259,38 @@ function renderCando() {
 
 // ---------- Notas de gramática ----------
 const GRAMMAR_BY_ID = new Map((typeof GRAMATICA !== "undefined" ? GRAMATICA : []).map(t => [t.id, t]));
-const topicCache = new Map();
-function topicsFor(card) {
-  if (topicCache.has(card.id)) return topicCache.get(card.id);
-  const found = [];
-  for (const t of GRAMMAR_BY_ID.values()) { try { if (t.detect(card)) found.push(t.id); } catch (e) { /* regra com problema */ } }
-  topicCache.set(card.id, found);
-  return found;
+// Os IDs também podem existir em um catálogo importado. Só reutilize os dados
+// quando os campos usados pelas regras coincidirem com a versão embutida.
+let gramPacked = null;
+const topicCache = new WeakMap();
+function indexedTopics(card) {
+  if (typeof GRAM_INDEX_DATA === "undefined" || typeof BUNDLED_CARDS === "undefined") return null;
+  if (!gramPacked) {
+    const rows = GRAM_INDEX_DATA.rows.split(".");
+    gramPacked = new Map();
+    BUNDLED_CARDS.forEach((c,i) => gramPacked.set(c.id,{c, row:rows[i]}));
+  }
+  const entry = gramPacked.get(card.id);
+  if (!entry || entry.row == null) return null;
+  const c = entry.c;
+  if (c.frase !== card.frase || c.situacao !== card.situacao || c.alvo !== card.alvo || c.tags !== card.tags) return null;
+  const [ids, extra = ""] = entry.row.split(":");
+  const decode = code => GRAM_INDEX_DATA.keys[GRAM_INDEX_DATA.codes.indexOf(code)];
+  return {topics:Array.from(ids,decode), forms:Array.from(extra,decode)};
 }
+function topicData(card) {
+  let data = topicCache.get(card);
+  if (data) return data;
+  data = indexedTopics(card);
+  if (!data) {
+    const topics = [];
+    for (const t of GRAMMAR_BY_ID.values()) { try { if (t.detect(card)) topics.push(t.id); } catch { /* regra com problema */ } }
+    data = {topics,forms:null};
+  }
+  topicCache.set(card,data);
+  return data;
+}
+function topicsFor(card) { return topicData(card).topics; }
 /* Índice tópico → frases, na ordem do catálogo. Depende só do catálogo: refeito quando a lista de frases muda. */
 let topicIndex = null;
 function topicCards(topicId) {
@@ -284,7 +308,7 @@ function grammarChips(card) {
     // Tópicos A1 de 26/10/2026 (gramatica-novos.js): genéricos, ficam por último.
     "richtung", "praepdat", "praepakk", "uhrzeit", "perspron", "vokalwechsel", "plural", "man", "janeindoch", "praesens",
     "verbpaare", "zeitpraep", "demonstr", "wortbildung", "partikeln", "konj2irreal", "praetall", "ohnezu", "werden3", "adjsubst"];
-  const ids = topicsFor(card).sort((a, b) => priority.indexOf(a) - priority.indexOf(b)).slice(0, 2);
+  const ids = topicsFor(card).slice().sort((a, b) => priority.indexOf(a) - priority.indexOf(b)).slice(0, 2);
   return ids.map(id => h("button", {class: "chip chip-grammar", type: "button", onclick: () => openGrammarDialog(id)}, iconText("book", GRAMMAR_BY_ID.get(id).title, 15)));
 }
 function grammarTopicContent(t, withExamples = true) {
@@ -324,8 +348,9 @@ function renderGrammar() {
   if (typeof gbLoadIndex === "function") gbLoadIndex();
   $("grammarDetail").hidden = true;
   $("grammarList").hidden = false;
-  if (typeof renderGrammarTrain === "function") renderGrammarTrain();
-  renderGrammarHome($("grammarList"));
+  const infos = gramInfos();
+  if (typeof renderGrammarTrain === "function") renderGrammarTrain(infos);
+  renderGrammarHome($("grammarList"), infos);
 }
 function renderGrammarTopic(id) {
   const t = GRAMMAR_BY_ID.get(id);

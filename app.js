@@ -2,7 +2,7 @@
 /* Satzbausteine · lógica do aplicativo.
    Carregados antes: fsrs.js (FSRS), catalog*.js (frases) e audio-index.js (áudios embutidos). */
 
-const APP_VERSION = "1.9.0";
+const APP_VERSION = "2.0.0-beta.1";
 const BUNDLED_VERSION = "1.2.0+638f2ca0+med125+fach+ankunft+nw520+moldes+nw2a867+auditoria1+menschen969+revisao2+limpa1";
 const KEY_PROGRESS = "satzbausteine.progress.v1";
 const KEY_SETTINGS = "satzbausteine.settings.v1";
@@ -402,7 +402,7 @@ function hasAnyProgress(p = progress) {
   return Object.keys(p.cards || {}).length > 0 || Object.keys(p.days || {}).length > 0 || Object.keys((p.mine || {}).items || {}).length > 0
     || Object.keys(practice.scenes || {}).length > 0 || Object.keys(practice.pron || {}).length > 0
     || ((practice.conversa || {}).sessions || []).length > 0 || ((practice.f432 || {}).sessions || []).length > 0 || Object.keys((practice.reading || {}).days || {}).length > 0
-    || Object.keys((practice.gram || {}).topics || {}).length > 0 || Object.keys((practice.bookWords || {}).items || {}).length > 0 || Object.keys((practice.escrita || {}).texts || {}).length > 0 || !!(p.schedule && p.schedule.updatedAt);
+    || !!practice.skills?.length || !!practice.rex?.at || !!practice.gram?.tries?.length || Object.keys((practice.gram || {}).topics || {}).length > 0 || Object.keys((practice.bookWords || {}).items || {}).length > 0 || Object.keys((practice.escrita || {}).texts || {}).length > 0 || !!(p.schedule && p.schedule.updatedAt);
 }
 function idb(req) { return new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); }
 function openDataDB() {
@@ -429,7 +429,11 @@ async function loadProgressFromDB() {
   const meta = found || {};
   const raw = {cards: {}, days: meta.days, reviewDays: meta.reviewDays, dayStats: meta.dayStats, errorStats: meta.errorStats, practice: meta.practice, schedule: meta.schedule, mine: meta.mine, lastBackupAt: meta.lastBackupAt, resetAt: meta.resetAt};
   for (const row of rows) { const {id, ...rest} = row; raw.cards[id] = rest; }
-  return sanitizeProgress(raw);
+  const clean = sanitizeProgress(raw);
+  if (Object.keys(clean.cards).length !== rows.length || rows.some(r =>
+      ["production","listening"].some(mode => r[mode] && !clean.cards[r.id]?.[mode])))
+    throw Error("O banco contém registros de cartões ilegíveis.");
+  return clean;
 }
 function saveProgress(ids) {
   if (ids === "all") dirtyAll = true;
@@ -438,21 +442,31 @@ function saveProgress(ids) {
   flushTimer = setTimeout(flushProgress, 250);
   scheduleAutoBackup();
 }
+let flushRetries = 0;
+const WRITE_FAILED = "A gravação local falhou. Mantenha o Satz aberto e exporte um backup.";
 async function flushProgress() {
   clearTimeout(flushTimer);
   if (progressReadFailed) { setStatus(PROGRESS_READ_MSG, "error"); return false; }
   while (flushing) await flushing;
   if (!dataDb) {
+    if (!safeWrite(KEY_PROGRESS, progress)) return false;
     dirtyCards.clear(); dirtyAll = false; revlogAdds.length = 0; revlogDeletes.length = 0;
-    return safeWrite(KEY_PROGRESS, progress);
+    return true;
   }
   const everything = dirtyAll, ids = everything ? Object.keys(progress.cards) : [...dirtyCards];
   const adds = revlogAdds.splice(0), dels = revlogDeletes.splice(0);
   dirtyAll = false;
   dirtyCards.clear();
+  // Só o dono da promessa repõe o lote. Um erro de requisição também pode gerar abort.
   flushing = new Promise(resolve => {
+    let tx;
     try {
-      const tx = dataDb.transaction(["cards", "revlog", "meta"], "readwrite");
+      tx = dataDb.transaction(["cards", "revlog", "meta"], "readwrite");
+      tx.oncomplete = () => resolve(true);
+      tx.onabort = () => resolve(false);
+      tx.onerror = () => {
+        try { tx.abort(); } catch { /* cancelamento já em curso */ }
+      };
       const store = tx.objectStore("cards"), log = tx.objectStore("revlog");
       if (everything) store.clear();
       for (const id of ids) { const rec = progress.cards[id]; if (rec) store.put({id, ...rec}); else if (!everything) store.delete(id); }
@@ -460,33 +474,121 @@ async function flushProgress() {
       for (const id of dels) log.delete(id);
       tx.objectStore("meta").put({key: "progress", days: progress.days, reviewDays: progress.reviewDays, dayStats: progress.dayStats,
         errorStats: progress.errorStats || {}, practice: progress.practice || {scenes: {}, pron: {}}, schedule: progress.schedule || defaultSchedule(), mine: progress.mine || {items: {}}, lastBackupAt: progress.lastBackupAt || 0, resetAt: progress.resetAt || 0});
-      tx.oncomplete = () => resolve(true);
-      const fail = () => {
-        ids.forEach(id => dirtyCards.add(id));
-        if (everything) dirtyAll = true;
-        revlogAdds.unshift(...adds);
-        revlogDeletes.unshift(...dels);
-        setStatus("Não foi possível salvar o progresso agora. Ele continua na memória; tente exportar um backup.", "error");
-        resolve(false);
-      };
-      tx.onerror = fail;
-      tx.onabort = fail;
-    } catch (e) { reportError("salvar", e.message, e.stack); resolve(false); }
+    } catch (e) {
+      try { tx?.abort(); } catch { /* transação já encerrada */ }
+      reportError("salvar", e.message, e.stack);
+      resolve(false);
+    }
   });
   const ok = await flushing;
   flushing = null;
-  return ok;
+  if (ok) { flushRetries = 0; return true; }
+  if (everything) dirtyAll = true;
+  else for (const id of ids) dirtyCards.add(id);
+  // Preserva também alterações feitas enquanto a transação estava em andamento.
+  for (const [batch, queue] of [[adds, revlogAdds], [dels, revlogDeletes]]) {
+    for (let end = batch.length; end > 0; end -= 4096)
+      queue.unshift(...batch.slice(Math.max(0, end - 4096), end));
+  }
+  if (flushRetries < 2) {
+    clearTimeout(flushTimer);
+    flushTimer = setTimeout(flushProgress, [500, 2000][flushRetries++]);
+  }
+  setStatus(WRITE_FAILED, "error");
+  return false;
 }
 async function readRevlog() {
   if (!dataDb) return [];
   await flushProgress();
   return idb(dataDb.transaction("revlog", "readonly").objectStore("revlog").getAll());
 }
+function reviewReasons(why) {
+  return Array.isArray(why) ? ERROR_REASONS.filter(r => why.includes(r.id)).map(r => r.id) : [];
+}
+function validStudyDay(day, ts) {
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const midnight = Date.parse(day+"T00:00:00Z");
+  return ts >= midnight-14*3600000 && ts < midnight+36*3600000 &&
+    new Date(midnight).toISOString().slice(0,10) === day;
+}
 function sanitizeRevlog(list) {
   if (!Array.isArray(list)) return [];
-  return list.filter(r => r && typeof r === "object" && CARD_ID.test(r.cardId) && ["production", "listening"].includes(r.mode)
-    && [1, 2, 3, 4].includes(Number(r.g)) && Number.isFinite(Number(r.ts)) && typeof r.id === "string" && r.id.length < 80)
-    .map(r => ({id: r.id, cardId: r.cardId, mode: r.mode, g: Number(r.g), ts: Number(r.ts), ms: Math.max(0, Number(r.ms) || 0)}));
+  const result = [];
+  for (const r of list) {
+    if (!r || typeof r.id !== "string" || !r.id.length || r.id.length >= 80 || typeof r.cardId !== "string" ||
+        !CARD_ID.test(r.cardId) || !["production","listening"].includes(r.mode) || ![1,2,3,4].includes(Number(r.g))) continue;
+    const ts = Number(r.ts), ms = Number(r.ms);
+    if (!Number.isFinite(ts) || ts < 0 || ts >= 253402214400000) continue;
+    const event = {id:r.id, cardId:r.cardId, mode:r.mode, g:Number(r.g), ts, ms:Number.isFinite(ms) ? Math.max(0, ms) : 0};
+    const why = reviewReasons(r.why);
+    if (why.length) event.why = why;
+    if (typeof r.repeat === "boolean") event.repeat = r.repeat;
+    // Aceita a data civil do aparelho que registrou o evento, inclusive em viagem.
+    if (validStudyDay(r.day, ts)) event.day = r.day;
+    result.push(event);
+  }
+  return result;
+}
+
+// Os arquivos de ambos os aparelhos já podem conter as mesmas revisões.
+// Preserva campos que uma versão antiga do aplicativo não conhece.
+function reviewUnion(local, incoming, deleted = []) {
+  const rows = new Map(), writes = new Map();
+  for (const r of local) rows.set(r.id, r);
+  for (const r of incoming) {
+    const old = rows.get(r.id);
+    let next = r;
+    if (old) {
+      if (old.cardId !== r.cardId || old.mode !== r.mode || old.ts !== r.ts) continue;
+      next = {...old};
+      if (!old.day && r.day) next.day = r.day;
+      if (old.repeat == null && r.repeat != null) next.repeat = r.repeat;
+      if (r.why?.length) next.why = reviewReasons([...(old.why || []), ...r.why]);
+      if (next.day === old.day && next.repeat === old.repeat &&
+          (next.why || []).join() === (old.why || []).join()) continue;
+    }
+    rows.set(r.id, next);
+    writes.set(r.id, next);
+  }
+  for (const id of deleted) { rows.delete(id); writes.delete(id); }
+  return {rows, writes};
+}
+
+function reconcileReviewTotals(target, incoming, rows) {
+  const events = new Map(), errors = new Map();
+  for (const r of rows.values()) {
+    const day = r.day || dateKey(new Date(r.ts));
+    if (!events.has(day)) events.set(day, {reviews:0, again:0, repeat:0, ms:0});
+    const e = events.get(day);
+    e.reviews++;
+    if (r.g === 1) e.again++;
+    if (r.repeat) e.repeat++;
+    e.ms += r.ms || 0;
+    for (const reason of r.why || []) errors.set(reason, (errors.get(reason) || 0) + 1);
+  }
+  // Apresentações também contam como novas, mesmo sem avaliação.
+  const introduced = new Map();
+  for (const c of Object.values(target.cards)) if (c.introducedAt > 0 && c.introducedAt < 253402214400000) {
+    const day = c.introducedDay || dateKey(new Date(c.introducedAt));
+    introduced.set(day, (introduced.get(day) || 0) + 1);
+  }
+  const days = new Set([...events.keys(), ...Object.keys(incoming.dayStats), ...Object.keys(incoming.days),
+    ...Object.keys(incoming.reviewDays), ...introduced.keys()]);
+  for (const day of days) {
+    const a = target.dayStats[day] || {}, b = incoming.dayStats[day] || {}, e = events.get(day) || {};
+    // Histórico parcial ou anterior ao registro de eventos: manter o maior total comprovado.
+    const max = key => Math.max(a[key] || 0, b[key] || 0, e[key] || 0);
+    const reviews = max("reviews"), fresh = Math.max(max("fresh"), introduced.get(day) || 0);
+    const extra = Math.max(0, (target.days[day] || 0) - (a.reviews ?? reviews),
+      (incoming.days[day] || 0) - (b.reviews ?? reviews));
+    if (reviews || extra) target.days[day] = reviews + extra;
+    const repeat = Math.max(target.reviewDays[day] || 0, incoming.reviewDays[day] || 0, e.repeat || 0);
+    if (repeat) target.reviewDays[day] = repeat;
+    if (reviews || fresh || target.dayStats[day] || incoming.dayStats[day])
+      target.dayStats[day] = {reviews, again:max("again"), fresh, ms:max("ms")};
+  }
+  for (const [key, n] of Object.entries(incoming.errorStats)) errors.set(key, Math.max(n, errors.get(key) || 0));
+  for (const [key, n] of errors) target.errorStats[key] = Math.max(target.errorStats[key] || 0, n);
 }
 
 // ---------- Tags ----------
@@ -656,7 +758,7 @@ function writeCatalog(rows) {
   });
 }
 function refreshCards() {
-  cards.sort((a, b) => a.id.localeCompare(b.id, "en", {numeric: true}));
+  cards.sort((a, b) => compareCardIds(a.id,b.id));
   byId = new Map(cards.map(c => [c.id, c]));
   searchIndex.clear();
   for (const c of cards) searchIndex.set(c.id, normalizeSearch([c.id, c.situacao, c.frase, c.traducao, c.molde, c.alvo].join(" \u0001 ")));
@@ -760,21 +862,21 @@ function pendingToday() { const t = todayLoad(); return t.dueProd + t.dueListen 
 function streak() {
   let count = 0;
   const d = new Date();
-  if (!progress.days[dateKey(d)]) d.setDate(d.getDate() - 1);
+  if (!intensiveCount(dateKey(d))) d.setDate(d.getDate() - 1);
   for (let guard = 0; guard < 3650; guard++, d.setDate(d.getDate() - 1)) {
     const key = dateKey(d);
-    if (progress.days[key]) count++;
+    if (intensiveCount(key)) count++;
     else if (!isRestDay(key)) break;
   }
   return count;
 }
 function bestStreak() {
-  const keys = Object.keys(progress.days).filter(k => progress.days[k] > 0).sort();
+  const keys = intensiveDates().filter(k => intensiveCount(k)>0).sort();
   if (!keys.length) return 0;
   let best = 0, run = 0;
   const today = dateKey();
   for (let key = keys[0], i = 0; key <= today && i < 7300; key = shiftKey(key, 1), i++) {
-    if (progress.days[key] > 0) best = Math.max(best, ++run);
+    if (intensiveCount(key)>0) best = Math.max(best, ++run);
     else if (!isRestDay(key)) run = 0;
   }
   return best;
@@ -845,6 +947,7 @@ function renderBackupReminder() {
   };
   if (!hasAnyProgress() || progressReadFailed) { show(""); return; }
   if (window.satzDesktop && desktopInfo) {
+    if (desktopInfo.localBackupError) { show("Não foi possível gravar a cópia local. Confira o espaço livre e exporte um backup.", false); return; }
     const ext = desktopInfo.extBackup || {};
     if (!ext.dir) { show("Seu backup automático só existe neste disco. Escolha uma pasta em outro disco (D: ou HD externo) para ele sobreviver a uma formatação.", true); return; }
     if (ext.error || !ext.available) { show("Não consegui copiar o backup para " + ext.dir + (ext.error ? " (" + ext.error.replace(/\.$/, "") + ")" : "") + ". Confira se o disco está conectado.", true); return; }
@@ -881,7 +984,7 @@ async function offerRestore() {
   for (const b of list) {
     // Confere o conteúdo antes de oferecer: um arquivo ilegível ou vazio passa para o próximo.
     try {
-      const parsed = JSON.parse(await window.satzDesktop.readBackup(b.id));
+      const parsed = await parseBackup(await window.satzDesktop.readBackup(b.id));
       const p = sanitizeProgress(parsed.progress || parsed);
       if (!hasAnyProgress(p)) continue;
       restoreCandidate = {...b, parsed, studied: Object.keys(p.cards).length};
@@ -900,7 +1003,7 @@ async function restoreFromOffer() {
   $("restoreOffer").hidden = true;
   restoreCandidate = null;
   try {
-    const n = await mergeIncoming(c.parsed, {settings: true, force: true});
+    const n = await restoreBackup(c.parsed);
     refreshAll();
     setStatus("Progresso restaurado do backup de " + new Date(c.savedAt).toLocaleDateString("pt-BR") + ": " + n.toLocaleString("pt-BR") + " frases.", "success");
   } catch (e) { setStatus("Não foi possível restaurar: " + e.message, "error"); }
@@ -936,7 +1039,7 @@ function progressRow(label, done, total) {
 }
 function renderHeatmap() {
   // Começa com 8 semanas e cresce com o histórico (até 26): um muro de dias vazios no começo só desanima.
-  const first = Object.keys(progress.days).filter(k => Number(progress.days[k]) > 0).sort()[0];
+  const first = intensiveDates().filter(k => intensiveCount(k)>0).sort()[0];
   const since = first ? Math.ceil((Date.now() - new Date(first + "T12:00:00").getTime()) / (7 * 86400000)) : 0;
   const box = $("heatmap"), weeks = Math.min(26, Math.max(8, since + 2)), today = new Date();
   box.style.setProperty("--hm", weeks <= 10 ? "26px" : weeks <= 16 ? "21px" : "18px");
@@ -948,7 +1051,7 @@ function renderHeatmap() {
   for (let i = 0; i < weeks * 7; i++) {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
-    const v = d > today ? -1 : Number(progress.days[dateKey(d)] || 0);
+    const v = d > today ? -1 : intensiveCount(dateKey(d));
     cells.push([d, v]);
     max = Math.max(max, v);
   }
@@ -1127,17 +1230,17 @@ function themeChips(kind, onChange) {
 const themeChipsOpen = {};
 
 // ---------- Treino: fila ----------
+const compareCardIds = new Intl.Collator("en", {numeric:true}).compare;
 function sortNew(a, b) {
   const aLayer = Number(tag(a, "Schicht")), bLayer = Number(tag(b, "Schicht")), aPrio = Number(tag(a, "Prio")), bPrio = Number(tag(b, "Prio"));
-  const byIdOrder = a.id.localeCompare(b.id, "en", {numeric: true});
   if (settings.newOrder === "recommended") {
     // Ordem revisada na auditoria: dentro de cada nível, as frases mais úteis primeiro.
     const ao = Number(tag(a, "Ordem")) || Infinity, bo = Number(tag(b, "Ordem")) || Infinity;
     if (ao !== bo) return ao - bo;
   }
-  if (settings.newOrder === "priority") return aPrio - bPrio || aLayer - bLayer || byIdOrder;
-  if (settings.newOrder === "id") return byIdOrder;
-  return aLayer - bLayer || aPrio - bPrio || byIdOrder;
+  if (settings.newOrder === "priority") return aPrio - bPrio || aLayer - bLayer || compareCardIds(a.id, b.id);
+  if (settings.newOrder === "id") return compareCardIds(a.id, b.id);
+  return aLayer - bLayer || aPrio - bPrio || compareCardIds(a.id, b.id);
 }
 /* Modos: produção, escuta e ditado (escuta em que você escreve a frase exata; usa o agendamento da escuta). */
 function setSessionMode(mode) {
@@ -1177,6 +1280,7 @@ function buildSessionQueue() {
   const pool = mode === "listening" ? unseen.filter(c => tag(c, "Modus") === "Verstehen") : unseen;
   // Progressão por nível: sem filtro de nível ou tema, as novas vêm só dos níveis já abertos.
   const allowed = orderNew(pool, settings.levelGate && !filters.session.Niveau && !filters.session.Thema);
+  if (newLimit) intensivePrioritize(allowed);
   let fresh;
   const share = Math.min(.5, Math.max(0, Number(settings.medShare) || 0));
   if (mode === "production" && share && !filters.session.Thema && newLimit) {
@@ -1193,9 +1297,17 @@ function buildSessionQueue() {
 function orderNew(unseen, gated) {
   // O livro do curso particular (Menschen) vem antes do Nicos Weg: é o que está sendo visto nas aulas agora. Lições e capítulos
   // depois do seu não ficam bloqueados: só vêm depois, misturados ao resto pela ordem recomendada.
-  const nwRank = c => { if (msLesson(c) !== null && !msLocked(c)) return msLesson(c) - 100; const ch = nwChapter(c); return ch === null || nwLocked(c) ? 99 : ch; };
-  unseen.sort((a, b) => isMine(b) - isMine(a) || nwRank(a) - nwRank(b) || sortNew(a, b));
-  for (let i = unseen.length - 1; i >= 0; i--) if (isHiddenCard(unseen[i]) || isMenschenOnly(unseen[i]) || (!settings.provaPack && isProvaCard(unseen[i]))) unseen.splice(i, 1);
+  // A lista original também é usada ao aplicar a cota de medicina.
+  const ranked = [];
+  for (const c of unseen) {
+    if (isHiddenCard(c) || isMenschenOnly(c) || (!settings.provaPack && isProvaCard(c))) continue;
+    const lesson = msLesson(c), chapter = nwChapter(c);
+    const rank = lesson !== null && !msLocked(c) ? lesson - 100 : chapter === null || nwLocked(c) ? 99 : chapter;
+    ranked.push({c, mine:Number(isMine(c)), rank});
+  }
+  ranked.sort((a,b) => b.mine-a.mine || a.rank-b.rank || sortNew(a.c,b.c));
+  unseen.length = ranked.length;
+  for (let i = 0; i < ranked.length; i++) unseen[i] = ranked[i].c;
   const open = gated ? unlockedLevels() : null;
   // O reforço do curso já liberado pelo capítulo (“Estou no capítulo”, “Estou na Lektion”) não espera a progressão por nível.
   return open ? unseen.filter(c => isMine(c) || nwChapter(c) !== null || msLesson(c) !== null || open.has(tag(c, "Niveau"))) : unseen;
@@ -1491,7 +1603,7 @@ function similarity(a, b) {
   return 1 - prev[n] / Math.max(m, n);
 }
 function wordsMatch(a, b) { return a === b || (a.length >= 5 && b.length >= 4 && similarity(a, b) >= .8); }
-function wordDiff(expected, typed) {
+function wordDiff(expected, typed, written = false) {
   const a = expected.split(/\s+/).filter(w => normWord(w)), b = typed.split(/\s+/).filter(w => normWord(w));
   const A = a.map(normWord), B = b.map(normWord);
   const dp = Array.from({length: a.length + 1}, () => new Array(b.length + 1).fill(0));
@@ -1500,12 +1612,13 @@ function wordDiff(expected, typed) {
   let i = 0, j = 0, near = 0;
   while (i < a.length || j < b.length) {
     if (i < a.length && j < b.length && wordsMatch(A[i], B[j])) {
-      if (A[i] === B[j]) ops.push(["eq", a[i], b[j]]); else { ops.push(["near", a[i], b[j]]); near++; }
+      const caseMismatch = written && A[i] === "sie" && /Sie/.test(a[i]) !== /Sie/.test(b[j]);
+      if (A[i] === B[j] && !caseMismatch) ops.push(["eq", a[i], b[j]]); else { ops.push(["near", a[i], b[j]]); near++; }
       i++; j++;
     } else if (j < b.length && (i >= a.length || dp[i][j + 1] >= dp[i + 1][j])) { ops.push(["del", b[j]]); j++; }
     else { ops.push(["ins", a[i]]); i++; }
   }
-  return {ops, correct: dp[0][0], near, total: a.length};
+  return {ops, correct: dp[0][0], exact: dp[0][0] - near, near, total: a.length};
 }
 /* Na lacuna, uma resposta curta é comparada só com o que falta; uma resposta longa, com a frase inteira. */
 function expectedAnswer(card, typed) {
@@ -1522,17 +1635,17 @@ function renderAnswerDiff(typed, source) {
   const heard = source === "voice";
   if (!typed) { fill(box, h("p", {class: "muted", text: heard ? "Não consegui entender a gravação. Tente falar mais perto do microfone." : "Você não digitou uma resposta."})); box.hidden = false; return; }
   if (session.dictation && !heard) { renderDiktatDiff(box, session.card.frase, typed); return; }
-  const {ops, correct, total} = wordDiff(heard ? session.card.frase : expectedAnswer(session.card, typed), typed);
+  const {ops, exact: correct, total} = wordDiff(heard ? session.card.frase : expectedAnswer(session.card, typed), typed, !heard);
   const perfect = correct === total && !ops.some(o => o[0] === "del" || o[0] === "near");
   const line = h("p", {class: "diff-line", lang: "de"});
   ops.forEach(([type, word, got], k) => {
     if (k) line.append(" ");
     if (type === "eq") line.append(word);
-    else if (type === "near") line.append(h("span", {class: "near", title: (heard ? "O app ouviu: " : "Você escreveu: ") + got}, word));
+    else if (type === "near") line.append(h("span", {class: "near", title: (heard ? "O app ouviu: " : "Você escreveu: ") + got}, got + " → " + word));
     else line.append(h(type, {title: type === "ins" ? "faltou" : "não está na frase do catálogo"}, word));
   });
   fill(box,
-    h("div", {class: "diff-head"}, h("span", {text: heard ? "O app ouviu" : "Sua resposta"}), h("span", {class: "diff-score " + (perfect ? "ok" : "partial"), text: perfect ? "Idêntica" : correct + " de " + total + " palavras"})),
+    h("div", {class: "diff-head"}, h("span", {text: heard ? "O app ouviu" : "Sua resposta"}), h("span", {class: "diff-score " + (perfect ? "ok" : "partial"), text: perfect ? "Coincide com o modelo" : correct + " de " + total + " coincidem"})),
     heard ? h("p", {class: "heard", lang: "de", text: "“" + typed + "”"}) : null,
     line,
     perfect ? null : h("p", {class: "diff-note", text: heard
@@ -1591,6 +1704,7 @@ function continuePresentation(skip = false) {
   const now = Date.now(), day = dateKey(), record = progress.cards[card.id] || {};
   if (!record.introducedAt) {
     record.introducedAt = now;
+    record.introducedDay = day;
     progress.cards[card.id] = record;
     progress.dayStats = progress.dayStats || {};
     const stats = progress.dayStats[day] || (progress.dayStats[day] = {reviews: 0, again: 0, fresh: 0, ms: 0});
@@ -1613,7 +1727,7 @@ function rateCard(grade) {
   const id = card.id, mode = session.mode, now = Date.now(), day = dateKey();
   progress.dayStats = progress.dayStats || {};
   progress.reviewDays = progress.reviewDays || {};
-  const logId = now + "-" + id + "-" + mode;
+  const logId = globalThis.crypto?.randomUUID?.() || now + "-" + id + "-" + mode + "-" + Math.random().toString(36).slice(2);
   const why = grade === "again" || grade === "hard" ? selectedReasons() : [];
   session.undo.push({id, day, logId, record: progress.cards[id] ? JSON.stringify(progress.cards[id]) : null, days: progress.days[day], reviewDays: progress.reviewDays[day],
     dayStats: progress.dayStats[day] ? {...progress.dayStats[day]} : null, errorStats: {...(progress.errorStats || {})}, steps: new Map(session.steps),
@@ -1623,7 +1737,7 @@ function rateCard(grade) {
   const next = scheduleAll(prev, now)[grade];
   const isFresh = !record.introducedAt;
   const ms = Math.min(60000, Math.max(0, now - session.shownAt));
-  if (isFresh) record.introducedAt = now;
+  if (isFresh) { record.introducedAt = now; record.introducedDay = day; }
   record[mode] = {interval: next.interval, ease: easeFromDifficulty(next.difficulty), stability: next.stability, difficulty: next.difficulty, due: next.due, lastGrade: grade,
     reviews: Number(prev?.reviews || 0) + 1, lapses: Number(prev?.lapses || 0) + (grade === "again" && prev && prev.lastGrade !== "again" ? 1 : 0), lastReviewed: now};
   if (why.length) recordReasons(record[mode], why); else if (prev && prev.why && grade !== "again") record[mode].why = prev.why;
@@ -1635,7 +1749,7 @@ function rateCard(grade) {
   if (grade === "again") stats.again++;
   if (isFresh) stats.fresh++;
   stats.ms += ms;
-  revlogAdds.push({id: logId, cardId: id, mode, g: GRADE_NUM[grade], ts: now, ms, ...(why.length ? {why} : {})});
+  revlogAdds.push({id: logId, cardId: id, mode, day, repeat: !!prev, g: GRADE_NUM[grade], ts: now, ms, ...(why.length ? {why} : {})});
   saveProgress([id]);
   session.grades[grade]++;
   if (isFresh) session.fresh++;
@@ -2433,18 +2547,78 @@ function downloadBlob(name, blob) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-async function backupPayload(withSettings = true) {
-  await flushProgress();
-  return {version: 3, app: APP_VERSION, exportedAt: new Date().toISOString(), progress, revlog: await readRevlog(), settings: withSettings ? settings : undefined};
+// Os arquivos de recuperação têm integridade própria. A sincronização continua na versão 3.
+async function backupDigest(text) {
+  const bytes = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,"0")).join("");
+}
+async function encodeBackup(payload) {
+  const body = JSON.stringify({...payload, version:4});
+  const sha256 = await backupDigest(body);
+  return body.slice(0,-1) + ',"sha256":"' + sha256 + '"}';
+}
+async function parseBackup(text) {
+  const parsed = JSON.parse(text);
+  const object = v => v && typeof v === "object" && !Array.isArray(v);
+  if (!object(parsed)) throw Error("Arquivo de progresso inválido.");
+  if (parsed.version > 4) throw Error("Esta cópia exige uma versão mais recente do Satz.");
+  if (parsed.version === 4 || "sha256" in parsed) {
+    const {sha256, ...body} = parsed;
+    if (parsed.version !== 4 || typeof sha256 !== "string" || sha256 !== await backupDigest(JSON.stringify(body)))
+      throw Error("O arquivo está incompleto ou foi alterado. Escolha outra cópia.");
+  }
+  const raw = "progress" in parsed ? parsed.progress : parsed;
+  if (!object(raw) || !object(raw.cards) || (parsed.version === 4 && (!parsed.progress || !Array.isArray(parsed.revlog))) ||
+      ("revlog" in parsed && (!Array.isArray(parsed.revlog) || sanitizeRevlog(parsed.revlog).length !== parsed.revlog.length)))
+    throw Error("A estrutura do backup está incompleta.");
+  const clean = sanitizeProgress(raw);
+  if (Object.keys(clean.cards).length !== Object.keys(raw.cards).length ||
+      Object.entries(raw.cards).some(([id,c]) => ["production","listening"].some(mode => c?.[mode] && !clean.cards[id]?.[mode])) ||
+      Object.values(clean.cards).some(c => !c.introducedAt && !c.production && !c.listening))
+    throw Error("Há cartões inválidos no backup. Escolha outra cópia.");
+  if (!hasAnyProgress(clean) && !parsed.revlog?.length) throw Error("O arquivo não contém progresso recuperável.");
+  return parsed;
+}
+async function restoreBackup(parsed) {
+  const blocked = progressReadFailed;
+  if (blocked && !dataDb && "indexedDB" in window) throw Error("O banco local está indisponível. Reabra o Satz antes de restaurar.");
+  // Nunca substituir a última cópia diária para fazer a cópia preventiva.
+  if (!blocked && window.satzDesktop && hasAnyProgress()) {
+    const before = await encodeBackup(await backupPayload());
+    await window.satzDesktop.saveAutoBackup(before, "antes-de-importar");
+  }
+  try {
+    progressReadFailed = false;
+    return await mergeIncoming(parsed, {settings:true, force:true});
+  } catch (error) {
+    if (blocked) progressReadFailed = true;
+    throw error;
+  }
+}
+async function backupPayload(withSettings = true, emergency = false) {
+  if (progressReadFailed) throw new Error(PROGRESS_READ_MSG);
+  const saved = await flushProgress();
+  if (!saved && !emergency) throw new Error(WRITE_FAILED);
+  const snapshot = structuredClone(progress);
+  const adds = revlogAdds.slice(), dels = revlogDeletes.slice();
+  const entries = dataDb ? await idb(dataDb.transaction("revlog", "readonly").objectStore("revlog").getAll()) : [];
+  const log = new Map(entries.map(r => [r.id, r]));
+  for (const r of adds) log.set(r.id, r);
+  for (const id of dels) log.delete(id);
+  return {version: 3, app: APP_VERSION, exportedAt: new Date().toISOString(), progress: snapshot, revlog: [...log.values()],
+    ...(!saved ? {emergency:true} : {}), settings: withSettings ? settings : undefined};
 }
 async function exportProgress() {
   progress.lastBackupAt = Date.now();
   saveProgress();
-  const payload = await backupPayload();
-  downloadBlob("satzbausteine-progresso-" + dateKey() + ".json", new Blob([JSON.stringify(payload)], {type: "application/json;charset=utf-8"}));
+  let payload, encoded;
+  try { payload = await backupPayload(true, true); encoded = await encodeBackup(payload); }
+  catch (e) { setStatus("Não foi possível exportar o backup. " + e.message, "error"); return; }
+  downloadBlob("satzbausteine-progresso-" + dateKey() + ".json", new Blob([encoded], {type: "application/json;charset=utf-8"}));
   renderHome();
   renderSettings();
-  setStatus("Backup do progresso exportado, com o histórico de revisões.", "success");
+  if (payload.emergency) setStatus("Exportação de emergência iniciada com as revisões pendentes. A gravação local ainda falhou.", "error");
+  else setStatus("Backup do progresso exportado, com o histórico de revisões.", "success");
 }
 function scheduleAutoBackup() {
   if (!window.satzDesktop) return;
@@ -2456,14 +2630,20 @@ async function flushAutoBackup() {
   // Qualquer atividade conta (cenas, conversa, minhas frases…); só não se salva um backup vazio ou de uma leitura que falhou.
   if (!window.satzDesktop || progressReadFailed || !hasAnyProgress()) return null;
   try {
-    const result = await window.satzDesktop.saveAutoBackup(JSON.stringify(await backupPayload()));
-    safeWrite(KEY_AUTO_BACKUP, result.savedAt);
+    const result = await window.satzDesktop.saveAutoBackup(await encodeBackup(await backupPayload()));
+    if (desktopInfo) desktopInfo.localBackupError = result.localError || "";
+    if (!result.localError) safeWrite(KEY_AUTO_BACKUP, result.savedAt);
     const ext = result.external || {};
     if (desktopInfo && ext.dir) desktopInfo.extBackup = {dir: ext.dir, available: ext.ok, last: ext.ok ? result.savedAt : (desktopInfo.extBackup || {}).last || 0, error: ext.error || ""};
     if (currentView === "settings") renderDesktopSettings();
     if (currentView === "home") renderBackupReminder();
     return result.savedAt;
-  } catch (e) { reportError("backup", e.message, e.stack); return null; }
+  } catch (e) {
+    reportError("backup", e.message, e.stack);
+    if (desktopInfo) desktopInfo.localBackupError = e.message;
+    if (currentView === "home") renderBackupReminder();
+    return null;
+  }
 }
 async function syncNow(quiet = true) {
   if (!window.satzDesktop || !desktopInfo || !desktopInfo.sync || !desktopInfo.sync.dir) return false;
@@ -2484,7 +2664,7 @@ async function syncNow(quiet = true) {
   }
 }
 async function flushAll() {
-  await flushProgress();
+  if (!await flushProgress()) return false;
   await syncNow(true);
   return flushAutoBackup();
 }
@@ -2498,6 +2678,7 @@ function sanitizeProgress(source) {
     if (!CARD_ID.test(id) || !p || typeof p !== "object") continue;
     const item = {};
     if (Number.isFinite(Number(p.introducedAt))) item.introducedAt = Number(p.introducedAt);
+    if (validStudyDay(p.introducedDay, item.introducedAt)) item.introducedDay = p.introducedDay;
     for (const mode of ["production", "listening"]) {
       const x = p[mode];
       if (!x || typeof x !== "object") continue;
@@ -2537,6 +2718,9 @@ function sanitizeProgress(source) {
   if (practice.conversa) result.practice.conversa = sanitizeConversa(practice.conversa);
   if (practice.f432) result.practice.f432 = sanitizeF432(practice.f432);
   if (practice.reading) result.practice.reading = sanitizeReadingLog(practice.reading);
+  if (practice.skills) result.practice.skills = compMerge(practice.skills);
+  if (practice.intensive) result.practice.intensive = intensiveMerge(practice.intensive);
+  if (practice.rex) result.practice.rex = rexState(practice.rex);
   if (practice.gram) result.practice.gram = sanitizeGram(practice.gram);
   if (practice.artigos) result.practice.artigos = sanitizeArtigos(practice.artigos);
   if (practice.menschen && typeof sanitizeMenschen === "function") result.practice.menschen = sanitizeMenschen(practice.menschen);
@@ -2579,30 +2763,32 @@ async function mergeIncoming(parsed, {settings: withSettings, force = false}) {
   const incoming = sanitizeProgress(parsed.progress || parsed), changed = [];
   // Zerar progresso vale em todos os aparelhos: o lado zerado depois descarta o outro; o lado mais antigo zera também.
   const inReset = incoming.resetAt || 0, myReset = progress.resetAt || 0;
-  if (inReset > myReset) await wipeProgress(inReset);
+  // Um arquivo importado mescla dados. Só a sincronização propaga o comando de zerar.
+  if (!force && inReset > myReset) await wipeProgress(inReset);
   else if (inReset < myReset && !force) {
     if (withSettings) { applyImportedSettings(parsed.settings); applyTheme(); }
     return 0;
   }
+  const beforeRead = progress;
+  const received = sanitizeRevlog(parsed.revlog);
+  // Uma leitura com falha deve interromper a mescla antes de alterar os cartões.
+  const local = dataDb ? await idb(dataDb.transaction("revlog", "readonly").objectStore("revlog").getAll()) : [];
+  if (progress !== beforeRead) throw new Error("O progresso mudou durante a leitura. Sincronize novamente.");
+  const {rows, writes} = reviewUnion(local.concat(revlogAdds), received, revlogDeletes);
   for (const [id, p] of Object.entries(incoming.cards)) {
     const old = progress.cards[id] || {}, merged = {...old};
     let touched = !progress.cards[id];
-    if (p.introducedAt && (!old.introducedAt || p.introducedAt < old.introducedAt)) { merged.introducedAt = p.introducedAt; touched = true; }
+    if (p.introducedAt && (!old.introducedAt || p.introducedAt < old.introducedAt ||
+        (p.introducedAt === old.introducedAt && p.introducedDay && !old.introducedDay))) {
+      merged.introducedAt = p.introducedAt;
+      if (p.introducedDay) merged.introducedDay = p.introducedDay; else delete merged.introducedDay;
+      touched = true;
+    }
     for (const mode of ["production", "listening"]) if (p[mode] && (!old[mode] || p[mode].lastReviewed > old[mode].lastReviewed)) { merged[mode] = p[mode]; touched = true; }
     if (touched) { progress.cards[id] = merged; changed.push(id); }
   }
-  for (const key of ["days", "reviewDays"]) {
-    progress[key] = progress[key] || {};
-    for (const [day, n] of Object.entries(incoming[key])) progress[key][day] = Math.max(Number(progress[key][day] || 0), n);
-  }
-  progress.dayStats = progress.dayStats || {};
-  for (const [day, s] of Object.entries(incoming.dayStats)) {
-    const old = progress.dayStats[day] || {};
-    progress.dayStats[day] = {reviews: Math.max(old.reviews || 0, s.reviews), again: Math.max(old.again || 0, s.again), fresh: Math.max(old.fresh || 0, s.fresh), ms: Math.max(old.ms || 0, s.ms)};
-  }
+  reconcileReviewTotals(progress, incoming, rows);
   progress.lastBackupAt = Math.max(Number(progress.lastBackupAt || 0), incoming.lastBackupAt);
-  progress.errorStats = progress.errorStats || {};
-  for (const [reason, n] of Object.entries(incoming.errorStats)) progress.errorStats[reason] = Math.max(progress.errorStats[reason] || 0, n);
   progress.practice = progress.practice || {scenes: {}, pron: {}};
   progress.practice.scenes = progress.practice.scenes || {};
   progress.practice.pron = progress.practice.pron || {};
@@ -2618,6 +2804,10 @@ async function mergeIncoming(parsed, {settings: withSettings, force = false}) {
   if (incoming.practice.conversa) progress.practice.conversa = mergeConversa(progress.practice.conversa, incoming.practice.conversa);
   if (incoming.practice.f432) progress.practice.f432 = mergeF432(progress.practice.f432, incoming.practice.f432);
   if (incoming.practice.reading) progress.practice.reading = mergeReadingLog(progress.practice.reading, incoming.practice.reading);
+  if (incoming.practice.skills) progress.practice.skills = compMerge(progress.practice.skills, incoming.practice.skills);
+  const oldIntensive=JSON.stringify(intensiveItems());
+  if (incoming.practice.intensive) progress.practice.intensive = intensiveMerge(progress.practice.intensive,incoming.practice.intensive);
+  if (incoming.practice.rex) progress.practice.rex = rexMerge(progress.practice.rex, incoming.practice.rex);
   if (incoming.practice.gram) progress.practice.gram = mergeGram(progress.practice.gram, incoming.practice.gram);
   if (incoming.practice.artigos) progress.practice.artigos = mergeArtigos(progress.practice.artigos, incoming.practice.artigos);
   if (incoming.practice.menschen && typeof mergeMenschen === "function") progress.practice.menschen = mergeMenschen(progress.practice.menschen, incoming.practice.menschen);
@@ -2626,11 +2816,12 @@ async function mergeIncoming(parsed, {settings: withSettings, force = false}) {
   if (incoming.schedule.updatedAt > ((progress.schedule || {}).updatedAt || 0)) progress.schedule = incoming.schedule;
   progress.mine = mergeMine(progress.mine, incoming.mine);
   applyMine();
-  revlogAdds.push(...sanitizeRevlog(parsed.revlog));
+  for (const entry of writes.values()) revlogAdds.push(entry);
   if (withSettings) { applyImportedSettings(parsed.settings); applyTheme(); }
   saveProgress(changed);
-  await flushProgress();
-  if (changed.length && !session.active) refreshAll();
+  if (!await flushProgress()) throw new Error(WRITE_FAILED);
+  if ((changed.length || writes.size) && !session.active) refreshAll();
+  else if (currentView==="home" && oldIntensive!==JSON.stringify(intensiveItems())) renderHome();
   if (incoming.practice.escrita && typeof escritaAfterMerge === "function") escritaAfterMerge();
   return changed.length;
 }
@@ -2651,7 +2842,7 @@ async function resetProgress() {
   if (progressReadFailed) { setStatus(PROGRESS_READ_MSG, "error"); return; }
   if (!window.confirm("Zerar todo o progresso? Cartões, revisões, dias de estudo, conversas, textos, leitura e minhas frases voltam ao zero (as configurações e o plano ficam). Antes, o app guarda um backup completo. Os outros aparelhos zeram também na próxima sincronização.")) return;
   try {
-    const payload = JSON.stringify(await backupPayload());
+    const payload = await encodeBackup(await backupPayload());
     if (window.satzDesktop) await window.satzDesktop.saveAutoBackup(payload, "antes-de-zerar");
     else downloadBlob("satzbausteine-antes-de-zerar-" + dateKey() + ".json", new Blob([payload], {type: "application/json;charset=utf-8"}));
   } catch (e) { setStatus("Não consegui guardar o backup antes de zerar; nada foi apagado. " + e.message, "error"); return; }
@@ -2663,13 +2854,9 @@ async function resetProgress() {
 }
 async function importProgress(file) {
   if (!file) return;
-  let parsed;
-  try { parsed = JSON.parse(await file.text()); } catch (e) { setStatus("O arquivo não é um JSON válido.", "error"); return; }
-  // Restaurar um backup é a saída quando a leitura falhou: a partir daqui, o que está na memória é o backup.
-  if (progressReadFailed) progressReadFailed = false;
   try {
-    // Importar um arquivo é escolha explícita: vale mesmo que seja de antes de um zeramento.
-    const n = await mergeIncoming(parsed, {settings: true, force: true});
+    const parsed = await parseBackup(await file.text());
+    const n = await restoreBackup(parsed);
     refreshAll();
     setStatus("Progresso importado e mesclado: " + n + " frases atualizadas.", "success");
   } catch (e) { setStatus("Não foi possível importar: " + e.message, "error"); }
@@ -3074,6 +3261,12 @@ function onKeyDown(e) {
 // ---------- Início do app ----------
 async function loadProgress() {
   dataDb = await openDataDB();
+  if (!dataDb && "indexedDB" in window) {
+    // Uma falha na abertura não significa que o banco esteja vazio.
+    progressReadFailed = true;
+    setStatus(PROGRESS_READ_MSG, "error");
+    return;
+  }
   const legacy = safeRead(KEY_PROGRESS, null);
   if (dataDb) {
     let loaded = null, failed = null;
@@ -3144,12 +3337,14 @@ async function init() {
   refreshAll();
   setSessionMode("production");
   showView("home");
+  await intensiveRefresh();
   // GitHub em paralelo: se trouxer progresso, o aviso de restauração some sozinho.
   if (typeof cloudSync === "function") cloudSync({force: true});
   // Textos da Escrita que ficaram sem correção (o app fechou no meio, ou vieram do celular sem sincronização nova).
   if (typeof escritaPump === "function") setTimeout(escritaPump, 6000);
-  setTimeout(gramPrewarm, 1200);
+  // Os tópicos do catálogo já vêm indexados. Só frases personalizadas precisam de detecção.
   await offerRestore();
+  window.satzDesktop?.onBlitz?.(async()=>{await intensiveRefresh();cloudSyncSoon();});
 }
 init().then(() => { document.documentElement.dataset.ready = "true"; }).catch(e => {
   document.documentElement.dataset.ready = "true";

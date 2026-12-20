@@ -498,5 +498,5 @@ function rdProgSeek(e) {
 // O Guia do cap. fecha ao clicar fora dele.
 if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("click", e => {
   const m = document.querySelector(".rd-cap-menu[open]");
-  if (m && !(e.target.closest && e.target.closest(".rd-cap-menu"))) m.open = false;
+  if (m && !e.composedPath().includes(m)) m.open = false;
 });

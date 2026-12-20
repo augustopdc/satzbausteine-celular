@@ -158,7 +158,43 @@ function rdCoreWordIndices(text, notesW) {
     core.add(j);
     if (j > 0 && RD_DET_W.test(words[j - 1] || "")) core.add(j - 1);
   }
+  // Conservar grupos nominais mesmo quando uma relativa separa o nome do verbo.
+  for (let k = 0; k < words.length; k++) {
+    if (!RD_DET_W.test(words[k]) || isPrep(words[k - 1])) continue;
+    let j = k + 1;
+    while (j < k + 4 && /^\p{Ll}\p{L}*(?:e|en|er|es|em)$/u.test(words[j] || "") &&
+      !verbs.includes(j) && !isPrep(words[j]) && !RD_DET_W.test(words[j])) j++;
+    if (!/^\p{Lu}/u.test(words[j] || "")) continue;
+    core.add(k); core.add(j);
+  }
   return core;
+}
+function rdGuideText(text, notes) {
+  const relative = text.match(/^((?:Der|Die|Das|Ein|Eine)\s+\p{Lu}\p{L}*),\s+(?:der|die|das|den|dem|deren|dessen)\s+[^,]+,\s+([^,]+)$/u);
+  if (relative) return "Leia primeiro sem o trecho entre vírgulas. " + relative[1] + " " + relative[2];
+  const front = text.match(/^(Den (?:\p{Ll}\p{L}*en )?\p{Lu}\p{L}*) (hat|hatte) (der \p{Lu}\p{L}*)\b/u);
+  if (front) return "Procure quem fez a ação depois de " + front[2] + ". Aqui, “" + front[3] + "” é o sujeito. “" + front[1] + "” vem em primeiro plano.";
+  const clause = text.match(/^(Obwohl|Weil|Wenn|Als|Nachdem|Bevor)\s+([^,]+),\s+(.+)$/iu);
+  if (clause) {
+    const cue = {obwohl:"contraste", weil:"motivo", wenn:"condição ou momento", als:"momento no passado", nachdem:"ordem dos acontecimentos", bevor:"ordem dos acontecimentos"};
+    return "Comece pela parte depois da vírgula. Depois volte a “" + clause[1] + "” para identificar a relação de " + cue[clause[1].toLowerCase()] + ".";
+  }
+  const {words} = sentenceTokens(text);
+  const link = rdVerbBridges(text, notes)[0];
+  if (link) {
+    const pair = words[link.a] + " … " + words[link.b];
+    return link.kind === "neben" ? "Acompanhe a oração até o verbo no fim. " + pair :
+      "Leia as duas partes juntas. " + pair + ". Depois volte ao que aparece entre elas.";
+  }
+  return "Procure primeiro o verbo e pergunte quem ou o que está ligado a ele. Depois acrescente os detalhes de tempo e lugar.";
+}
+function rdGuideNode(i) {
+  if (!rdSkeletonFits(i)) return null;
+  const node = h("div", {id: "rdGuide", "aria-live": "polite"},
+    rdPhone() && !rdPanelFull() ? h("p", {class: "rd-sent-de", lang: "de", text: reading.order[i].text}) : null,
+    h("p", {class: "rd-tip-text", text: rdGuideText(reading.order[i].text, reading.book.notes?.w)}));
+  node.hidden = !rdSkeletonOn();
+  return node;
 }
 /* Liga ou desliga o esqueleto na frase escolhida (por frase: ao mudar de frase, desliga). */
 function rdSkeletonOn() { return reading.skeleton != null && reading.skeleton === reading.sel; }
@@ -170,12 +206,19 @@ function rdApplySkeleton() {
   const i = reading.sel, el = document.querySelector('#rdText .rd-s[data-i="' + i + '"]');
   if (!el) return;
   const core = rdCoreWordIndices(reading.order[i].text, reading.book.notes && reading.book.notes.w);
-  for (const w of el.querySelectorAll(".rd-w")) if (!core.has(Number(w.dataset.k))) w.classList.add("dim");
+  const words = sentenceTokens(reading.order[i].text).words;
+  if (!words.some((w, k) => rdIsVerb(w, k, reading.book.notes?.w))) return;
+  for (const w of el.querySelectorAll(".rd-w")) {
+    const k = Number(w.dataset.k);
+    if (!core.has(k) && !/^\p{Lu}/u.test(words[k])) w.classList.add("dim");
+  }
 }
 function rdToggleSkeleton() {
   if (reading.sel < 0 || !rdSkeletonFits(reading.sel)) return false;
   reading.skeleton = rdSkeletonOn() ? null : reading.sel;
   rdApplySkeleton();
+  const guide = $("rdGuide");
+  if (guide) guide.hidden = !rdSkeletonOn();
   const btn = document.querySelector("#rdDetail .rd-skel-btn");
   if (btn) { btn.classList.toggle("on", rdSkeletonOn()); btn.setAttribute("aria-pressed", String(rdSkeletonOn())); }
   return true;
@@ -211,7 +254,7 @@ document.addEventListener("click", e => { if (e.target.closest && e.target.close
 /* Cabeçalho de “Nesta frase”: o rótulo e os dois botões (Esqueleto só em frase longa). */
 function rdSentenceHead(i) {
   const skel = rdSkeletonFits(i) ? h("button", {class: "rd-mini-btn rd-skel-btn" + (rdSkeletonOn() ? " on" : ""), type: "button", "aria-pressed": String(rdSkeletonOn()),
-    title: "Apaga as palavras acessórias e deixa acesa a espinha da frase: sujeito, verbos, negação e conectores (E)", onclick: rdToggleSkeleton}, "Esqueleto") : null;
+    title: "Mostra uma pista para ler a frase por partes (E)", onclick: rdToggleSkeleton}, "Entender") : null;
   const veil = h("button", {class: "rd-mini-btn rd-veil-btn" + (rdVeilOn() ? " on" : ""), type: "button", "aria-pressed": String(rdVeilOn()),
     title: "Cobre a tradução de cada frase até você tentar entender sozinho (clique nela ou T para ver)", onclick: rdToggleVeil}, "Tentar 1º");
   return h("div", {class: "rd-sec-head"}, h("p", {class: "label rd-sec-label", text: "Nesta frase"}), h("span", {class: "rd-sec-tools"}, skel, veil));
@@ -314,10 +357,16 @@ function rdMarkSaved(text = $("rdText")) {
   if (text.isConnected) rdMarginPins();
 }
 function rdMemoryPill(word) {
-  const v = rdSavedFor(word);
-  if (!v) return null;
-  const box = (v.bx || 0) + 1, ok = v.ok || 0;
-  return h("p", {class: "rd-memory-pill"}, icon("bookmark", 14), h("span", {text: "Guardada por você · caixa " + box + (ok ? " · " + plural(ok, "acerto", "acertos") : "")}));
+  if (!reading.book) return null;
+  const id = reading.book.id, lemma = rdLemmaOf(word);
+  const [prior] = bwContexts(savedWordsOf(id), id, reading.order, reading.byId, reading.ch, reading.sel, word, lemma);
+  if (!prior && !rdSavedFor(word)) return null;
+  if (!prior) return h("p", {class: "rd-memory-pill"}, icon("bookmark", 14), "Guardada neste livro");
+  const old = prior.v;
+  return h("details", {class:"rd-recall"},
+    h("summary", {class:"rd-memory-pill"}, icon("bookmark",14), "Rever no capítulo " + (prior.ch + 1)),
+    bwContextLine(old),
+    old.pt ? h("p", {class:"small-text", text:"Naquele trecho, " + (old.src === "o" ? "o sentido era “" : "você guardou “") + old.pt + "”."}) : null);
 }
 
 // ---------- Ponte com o treino recente ----------
@@ -642,7 +691,7 @@ function rdSituateRender() {
   if (!rdSituateOpen()) { if (old) old.remove(); return; }
   const node = rdSituateNode();
   if (old) old.replaceWith(node);
-  else { const cards = $("rdCapCards"), chips = document.querySelector("#readingBook .rd-chips"); if (cards) cards.prepend(node); else if (chips) chips.after(node); }
+  else { const cards = $("rdCapCards"), chips = document.querySelector("#readingBook .rd-chips"); if (cards) cards.prepend(node); else if (chips) (chips.closest(".reader-bar") || chips).after(node); }
   const menu = document.querySelector("#readingBook .rd-cap-menu[open]");
   if (menu) menu.open = false;
 }
