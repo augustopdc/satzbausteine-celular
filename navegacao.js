@@ -99,6 +99,7 @@ function updateNav(view) {
   // Luz atmosférica por lugar (style.css, bloco “Visual de assinatura”, etapa 5).
   const root = document.documentElement;
   root.dataset.hub = hub; root.dataset.view = view;
+  if (typeof horizonteSync === "function") horizonteSync(hub, view);
   navConvMode(view);
   const back = $("hubBack"), showBack = view !== "hub" && hubViews(hub).length > 1;
   if (!back) return;
@@ -246,6 +247,16 @@ function themeSpin() {
   const svg = document.querySelector("#themeToggle svg");
   if (!svg || reducedMotion() || typeof svg.animate !== "function") return;
   svg.animate([{transform: "rotate(-35deg) scale(.88)"}, {transform: "none"}], {duration: 180, easing: "cubic-bezier(.23, 1, .32, 1)"});
+}
+/* Trocar o tema abre o novo num círculo que cresce do botão (View Transitions). Sem suporte, foco ou com “reduzir movimento”, troca direto. */
+function themeReveal(set) {
+  const btn = $("themeToggle"), root = document.documentElement;
+  if (typeof document.startViewTransition !== "function" || reducedMotion() || !document.hasFocus() || document.visibilityState !== "visible") { set(); themeSpin(); return; }
+  const b = btn.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  root.dataset.nav = "tema";
+  const t = document.startViewTransition(set);
+  t.ready.then(() => { themeSpin(); root.animate({clipPath: ["circle(0px at " + x + "px " + y + "px)", "circle(" + r + "px at " + x + "px " + y + "px)"]}, {duration: 420, easing: "cubic-bezier(.77, 0, .175, 1)", pseudoElement: "::view-transition-new(root)"}); }).catch(() => {});
+  t.finished.catch(() => {}).finally(() => { if (root.dataset.nav === "tema") delete root.dataset.nav; });
 }
 function renderHub() {
   const hub = hubById(nav.hub);

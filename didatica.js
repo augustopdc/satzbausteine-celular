@@ -153,13 +153,19 @@ function levelMastered(card) {
   const p = cardProgress(card.id);
   return !!(p && p.production && p.production.lastGrade && p.production.lastGrade !== "again");
 }
+/* As frases que contam no nível, já com o nível: só muda quando o catálogo muda. Capítulo e lição seguem conferidos na hora. */
+let levelPool = {src: null, n: 0, list: []};
+function levelCards() {
+  if (levelPool.src !== cards || levelPool.n !== cards.length)
+    levelPool = {src: cards, n: cards.length, list: cards.filter(c => tag(c, "Modus") === "Produktion" && !isMedical(c) && !isMine(c) && !isHiddenCard(c) && !isProvaCard(c) && !isMenschenOnly(c)).map(c => [c, tag(c, "Niveau")])};
+  return levelPool.list;
+}
 function levelStats() {
   const stats = {};
   for (const lv of LEVELS) stats[lv] = {total: 0, learned: 0, unseen: 0};
-  for (const c of cards) {
-    if (tag(c, "Modus") !== "Produktion" || isMedical(c) || isMine(c) || nwLocked(c) || msLocked(c) || isHiddenCard(c) || isProvaCard(c) || isMenschenOnly(c)) continue;
-    const s = stats[tag(c, "Niveau")];
-    if (!s) continue;
+  for (const [c, lv] of levelCards()) {
+    const s = stats[lv];
+    if (!s || nwLocked(c) || msLocked(c)) continue;
     s.total++;
     if (levelMastered(c)) s.learned++;
     if (!cardProgress(c.id) || !cardProgress(c.id).introducedAt) s.unseen++;

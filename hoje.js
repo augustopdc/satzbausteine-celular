@@ -284,6 +284,12 @@ function hojeNoteLine() {
   else el.replaceChildren();
   el.hidden = !note;
 }
+/* Contagem para a viagem: a data é a do plano do BLITZ (prefs.end). */
+function hojeTrip() {
+  const el = $("homeTrip"), end = intensiveLocal && intensiveLocal.prazo && intensiveLocal.prazo.end, n = end ? daysUntil(end) : 0;
+  el.hidden = !(n > 0);
+  if (n > 0) fill(el, h("b", {text: String(n)}), n === 1 ? " dia para a viagem" : " dias para a viagem");
+}
 function renderHoje(load) {
   const items = hojeRoute(load), next = hojeNext(items), m = hojeMinutes(load, items);
   const total = load.dueProd + load.dueListen + load.fresh, now = new Date(), hour = now.getHours(), type = load.plan.type;
@@ -292,11 +298,16 @@ function renderHoje(load) {
   $("homeHeadline").textContent = (hour < 5 ? "Boa noite" : hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite") + ", " + HOJE_NAME + ".";
   $("homeSub").textContent = !next ? "Tudo feito por hoje. Bom descanso!" : "";
   $("homeSub").hidden = !!next;
+  // O anel mora no alto do roteiro; a cena mostra o caminho.
+  if ($("homeTrip").parentNode !== $("heroRing").parentNode) $("homeTrip").before($("heroRing"));
+  $("homeRoute").classList.toggle("muitas", items.length > 6);
   hojeRing($("heroRing"), m);
   navRing(m);
   // Comemora só quando a meta fecha durante o uso (abrir o app com ela já cumprida não conta).
   if (!m.complete) hoje.seenIncomplete = true;
   else if (hoje.seenIncomplete) { hoje.seenIncomplete = false; hojeCelebrate(); }
+  if (typeof paisagemHoje === "function") paisagemHoje(items);
+  hojeTrip();
   hojeRouteList(items, resumeInfo() && !intensiveToday()?.rest ? items.find(i=>i.id==="cards") : next);
   $("heroNext").textContent = !next ? "Tudo feito por hoje"
     : next.id === "cards" ? (total === 1 ? "1 cartão para hoje" : total + " cartões para hoje")

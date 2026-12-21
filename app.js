@@ -602,12 +602,16 @@ function parseTags(tags) {
   }
   return map;
 }
+const TAG_SLOT = Symbol("tags"), NO_TAGS = Object.freeze([]);
 function tagsOf(card) {
+  const kept = card[TAG_SLOT];
+  if (kept && kept.src === card.tags) return kept.map;
   let entry = tagIndex.get(card.id);
   if (!entry || entry.src !== card.tags) { entry = {src: card.tags, map: parseTags(card.tags)}; tagIndex.set(card.id, entry); }
+  if (Object.isExtensible(card)) Object.defineProperty(card, TAG_SLOT, {value: entry, writable: true, configurable: true, enumerable: false});
   return entry.map;
 }
-function tagValues(card, key) { return tagsOf(card)[key] || []; }
+function tagValues(card, key) { return tagsOf(card)[key] || NO_TAGS; }
 function tag(card, key) { return tagValues(card, key)[0] || ""; }
 function hasTag(card, key, value) { return tagValues(card, key).includes(value); }
 /* Auditoria do catálogo (out/2026): escondidos não entram como novos (os já estudados seguem nas revisões);
@@ -3051,9 +3055,8 @@ function cycleTheme() {
   const order = ["auto", "light", "dark"];
   settings.theme = order[(order.indexOf(settings.theme) + 1) % order.length];
   saveSettings();
-  applyTheme();
-  if (currentView === "settings") $("themeSelect").value = settings.theme;
-  if (typeof themeSpin === "function") themeSpin();
+  const set = () => { applyTheme(); if (currentView === "settings") $("themeSelect").value = settings.theme; };
+  if (typeof themeReveal === "function") themeReveal(set); else set();
 }
 async function saveDesktopPrefs() {
   if (!window.satzDesktop) return;
@@ -3077,6 +3080,7 @@ function refreshAll() {
 // ---------- Eventos ----------
 function bindEvents() {
   initNav();
+  if (typeof initBusca === "function") initBusca();
   $("themeToggle").addEventListener("click", cycleTheme);
   $("navSettings").addEventListener("click", () => navGo("settings", "fade"));
   $("appMenuBtn").addEventListener("click", () => { if (window.satzDesktop && window.satzDesktop.appMenu) window.satzDesktop.appMenu().catch(() => {}); });

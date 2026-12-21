@@ -304,7 +304,7 @@ function profHome(items,next,resume){
   const pause=profPause(), stopped=items.some(x=>x.stopped);
   let guide=$("profGuide");
   if(!guide){
-    guide=h("details",{id:"profGuide"},
+    guide=h("details",{id:"profGuide",class:"prof-guide"},
       h("summary",{text:"Professor · por que este passo?"}),
       h("p",{class:"muted small-text",id:"profWhy"}),
       h("div",{class:"row",id:"profTools"},
