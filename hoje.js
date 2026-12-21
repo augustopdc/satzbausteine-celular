@@ -52,7 +52,8 @@ function hojeUsedMs() {
   const day = dateKey(), stats = progress.dayStats?.[day];
   const tries = progress.practice?.gram?.tries || [];
   const practiceMs = tries.reduce((n,t) => n + (t.ms && dateKey(new Date(t.at)) === day ? t.ms : 0),0);
-  return (Number(stats?.ms) || 0) + hojeReadMs(day) + (hojeDiaryDone(day) ? HOJE_DIARY_MIN*60000 : 0) + profTodayLog().filter(x=>x.kind==="simulado").reduce((s,x)=>s+x.ms,0) + practiceMs + (intensiveToday()?.days[day]?.ms||0);
+  return (Number(stats?.ms) || 0) + hojeReadMs(day) + (hojeDiaryDone(day) ? HOJE_DIARY_MIN*60000 : 0) + profTodayLog().filter(x=>x.kind==="simulado").reduce((s,x)=>s+x.ms,0) + practiceMs + (intensiveToday()?.days[day]?.ms||0)
+    + Math.max(0, trilhaMsHoje() - (intensiveToday()?.days[day]?.gram||0)); // aula de gramática que o BLITZ ainda não recebeu
 }
 function hojeMinutes(load, items) {
   const done = Math.round(hojeUsedMs()/60000);

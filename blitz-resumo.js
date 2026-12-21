@@ -29,6 +29,7 @@ function blitzSummary(d, now = Date.now()) {
     if(ms){
       const video=Math.min(ms,Math.max(0,Number(r.youtubeMin)||0)*60000);
       day(k).ms=Math.max(day(k).ms+video,ms);
+      if(Number(r.gramSec)>0)day(k).gram=Number(r.gramSec)*1000;
     }
   }
   // Mesma ordem das seis competências do Campus. Não exportar falas,
@@ -58,7 +59,7 @@ function blitzSummary(d, now = Date.now()) {
     reviews.push({id:row.id,m:row.m,mode:"blitz",text:w.de,skill:row.m==="Escrita"?"production":row.m,
       due:Date.parse(record.due),lastReviewed:Date.parse(record.last_review),stability:record.stability,again:!!row.again});
   }
-  return {training:training.sort((a,b)=>b.at-a.at).slice(0,1500),evidence:evidence.sort((a,b)=>b.at-a.at).slice(0,1500),reviews,paused:!!(d.s?.q && d.s.i<d.s.q.length),today,days,modes:[...modes.values()],items:[...latest.values()].sort((a,b)=>b.at-a.at).slice(0,120),
+  return {prazo:{end:d.prefs.end,reserve:Number(d.prefs.reserve)||0},training:training.sort((a,b)=>b.at-a.at).slice(0,1500),evidence:evidence.sort((a,b)=>b.at-a.at).slice(0,1500),reviews,paused:!!(d.s?.q && d.s.i<d.s.q.length),today,days,modes:[...modes.values()],items:[...latest.values()].sort((a,b)=>b.at-a.at).slice(0,120),
     rest:!!r.rest, fatigue:last.length===6 && last.filter(e=>!e.ok).length>=4 && last.filter(e=>e.ms>10000).length>=3,
     remaining:index===undefined?0:Math.max(1,Math.ceil((r.targets?.[index]||5)-(r.elapsed?.[index]||0)/60)),
     day:r.done?.filter(Boolean).length||0, known:new Set(d.events.map(e=>e.id)).size,

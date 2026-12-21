@@ -55,6 +55,8 @@ function aulaPick(infos = gramInfos()) {
 // ---------- Tela inicial ----------
 function aulaHero(box, infos) {
   const picks = aulaPick(infos), first = picks[0];
+  const path = trilhaHero(picks);
+  if (path) { fill(box, ...path); box.hidden = false; return; }
   if (!first) { fill(box, h("p", {class: "muted", text: "Ainda não há frases suficientes para uma aula."})); box.hidden = false; return; }
   const t = GRAMMAR_BY_ID.get(first.id);
   fill(box,
@@ -73,7 +75,7 @@ function aulaHero(box, infos) {
 function gramGoalsList(box, infos = gramInfos()) {
   const byId = new Map(infos.map(x => [x.t.id, x]));
   const opened = gram.familiesOpen || (gram.familiesOpen = new Set());
-  fill(box, h("section", {class: "gram-zone"}, h("h2", {class: "label gram-sec", text: "Todos os tópicos"}),
+  fill(box, h("section", {class: "gram-zone"}, trilhaLista(), h("h2", {class: "label gram-sec", text: "Todos os tópicos"}),
     ...GRAM_GOALS.map(([id, title, ids]) => {
       const list = ids.map(k => byId.get(k)).filter(Boolean);
       const d = h("details", {class: "gram-family", dataset: {family: id}},
@@ -124,6 +126,7 @@ function startAula(id, why = "") {
   const steps = [{k: "entender"}, {k: "ver", cards: ver}, ...prod.map(card => ({k: "produzir", card})), ...falar, ...aulaFixItems(id, pool, used), {k: "usar"}];
   Object.assign(aula, {id, steps, i: 0, why, res: null, busy: false, score: {prod: 0, prodN: 0, prodHelp: 0, fix: 0, fixN: 0, fixHelp: 0}});
   stopAudio();
+  trilha.tick = 0;
   $("grammarList").hidden = true;
   $("grammarTrain").hidden = true;
   $("grammarDetail").hidden = false;
@@ -156,11 +159,12 @@ function aulaNav() {
   }));
 }
 function aulaNext() { aula.i++; aula.res = null; renderAula(); const el = $("aulaInput"); if (el) el.focus(); }
-function aulaClose() { if (aula.clip) aula.clip.stop(); if (typeof gbStop === "function") { gbStop(); gb.box = null; gb.track = null; } aula.id = null; saveProgress(); renderGrammar(); }
+function aulaClose() { trilhaTempo(true); if (aula.clip) aula.clip.stop(); if (typeof gbStop === "function") { gbStop(); gb.box = null; gb.track = null; } aula.id = null; saveProgress(); renderGrammar(); }
 function renderAula() {
   const box = $("grammarDetail"), t = GRAMMAR_BY_ID.get(aula.id);
   if (!box || !t) return;
   const step = aula.steps[aula.i];
+  trilhaTempo(!step);
   const head = [h("div", {class: "aula-head"}, h("button", {class: "quiet small", type: "button", onclick: aulaClose}, "← Sair da aula"), h("b", {text: t.title})), aulaNav()];
   if (!step) return fill(box, ...head, aulaEnd(t));
   const body = {entender: aulaUnderstand, ver: aulaSee, produzir: aulaProduce, falar: aulaSpeak, consertar: aulaFix, usar: aulaUse}[step.k](t, step);
@@ -389,7 +393,9 @@ function aulaUse(t) {
         r.typed ? h("button", {class: "quiet small", type: "button", onclick: e => { e.currentTarget.disabled = true; addMineDrafts(r.typed, convAvailable(), "aula"); toast("Rascunho criado em Minhas frases: confira e salve lá.", "success"); }}, "Criar cartão") : null)) : null);
 }
 function aulaEnd(t) {
+  trilhaFeita(t.id);
   saveProgress();
+  const path = trilhaFim(t.id);
   const infos = gramInfos(), s = aula.score, x = infos.find(y => y.t.id === t.id), next = aulaPick(infos).find(p => p.id !== t.id);
   return h("div", {class: "aula-step aula-end"},
     h("h2", {text: "Aula concluída"}),
@@ -397,8 +403,9 @@ function aulaEnd(t) {
       s.fixN ? [" · Consertar: ", h("b", {text: s.fix + " de " + s.fixN}), s.fixHelp ? " (+" + s.fixHelp + " com pista)" : ""] : null),
     h("p", {class: "muted small-text", text: "Só a parte da regra conta para o tópico: erro de outro assunto não derruba esta aula."}),
     x ? h("p", null, "Agora ", h("b", {text: t.title}), " está: ", gramBadge(x.state)) : null,
+    path ? h("p", {class: "aula-why", text: path.text}) : null,
     h("div", {class: "row"},
-      next ? h("button", {class: "primary", type: "button", onclick: () => startAula(next.id, next.why)}, "Próxima aula: " + GRAMMAR_BY_ID.get(next.id).title) : null,
+      path ? path.buttons : next ? h("button", {class: "primary", type: "button", onclick: () => startAula(next.id, next.why)}, "Próxima aula: " + GRAMMAR_BY_ID.get(next.id).title) : null,
       typeof profButton === "function" ? profButton(t.id) : null,
       h("button", {type: "button", onclick: aulaClose}, "Voltar à Gramática")));
 }

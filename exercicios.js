@@ -510,7 +510,7 @@ function sanitizeGram(src) {
     const n = Math.max(0, Math.round(Number(f && f.n) || 0));
     if (/^[a-z0-9]{1,12}$/.test(k) && n) (out.fixed || (out.fixed = {}))[k] = {n, at: Number(f.at) || 0};
   }
-  return out;
+  return sanitizeTrilha(src, out);
 }
 /* Diagnóstico pelo que é recente: além dos totais, cada tópico guarda as últimas respostas (r = "0101…",
    mais nova no fim). O acerto que vale para pontos fracos é o das últimas 10; assim melhora e recaída aparecem logo. */
@@ -521,6 +521,7 @@ function mergeGram(local, incoming) {
   const inc = sanitizeGram(incoming);
   const tries = motorHistory([...(out.tries || []), ...(inc.tries || [])]);
   if (tries.length) out.tries = tries;
+  mergeTrilha(local, incoming, out);
   for (const [id, s] of Object.entries(inc.topics)) if (!out.topics[id] || s.n > out.topics[id].n) out.topics[id] = s;
   for (const [k, f] of Object.entries(inc.fixed || {})) if (!(out.fixed || {})[k] || f.n > out.fixed[k].n) (out.fixed || (out.fixed = {}))[k] = f;
   return out;

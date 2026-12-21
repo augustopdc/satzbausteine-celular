@@ -5224,3 +5224,10 @@ body.inBlitz {overflow:hidden}
 #profGuide .row { display:flex; flex-wrap:wrap; gap:.35rem; }
 #profGuide button { text-align:left; }
 #profPause { justify-self:start; margin-left:.2rem; }
+
+/* Trilha de gramática (21/12/2026). */
+.trilha-bar { width: min(100%, 420px); height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.trilha-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.trilha-lista { margin-bottom: var(--s-5); }
+.trilha-level { margin: 0; padding: .9rem 1.1rem .3rem; }
+.trilha-now { background: var(--accent-soft); }
