@@ -206,7 +206,7 @@ function convPhoneToggle() {
 }
 
 // ---------- Prompts ----------
-function convLevel() { return typeof currentLevel === "function" ? currentLevel() || "A1" : "A1"; }
+function convLevel() { return (conv.topic && conv.topic.nivel) || (typeof currentLevel === "function" ? currentLevel() || "A1" : "A1"); }
 /* Frases que o usuário já domina (produção, não médicas), das mais estáveis para as menos. */
 function convKnownSentences(max = 40) {
   return cards.filter(c => tag(c, "Modus") === "Produktion" && !isMedical(c) && studied(c))
@@ -1308,7 +1308,7 @@ function openConversaTopic(topic) {
   if (!topic) return;
   if (typeof navConvMode === "function") setTimeout(() => navConvMode(), 0);
   if (conv.live && typeof liveEnd === "function") liveEnd();
-  const level = convLevel();
+  const level = topic.nivel || convLevel();
   const live = !topic.impro && typeof liveOn === "function" && liveOn();
   const livePlan = live && topic.persona ? pessoaLivePlan(topic.persona, Date.now(), topic) : null;
   const mood = convMoodOn(topic) ? convMoodPick(topic.id, convData().sessions.filter(s => s.topic === topic.id).length, settings.convMood) : null;
@@ -1795,7 +1795,8 @@ function renderConvSummary({errors, style = [], frases: allFrases, elogio, proxi
       typeof focoOthersNode === "function" ? focoOthersNode(errors, foco) : null,
       h("p", {class: "muted small-text", text: "As correções são feitas por um modelo automático: confira as dúvidas com o seu tutor."})]),
     h("div", {class: "row"},
-      h("button", {class: "primary", type: "button", onclick: () => openConversaTopic(conv.topic)}, "Conversar de novo"),
+      falaVoltaButton(),
+      h("button", {class: falaVoltaButton() ? "" : "primary", type: "button", onclick: () => openConversaTopic(conv.topic)}, "Conversar de novo"),
       h("button", {type: "button", onclick: convReset}, "Outro tema"),
       h("button", {class: "quiet", type: "button", onclick: async () => {
         try { await navigator.clipboard.writeText(tutorText()); toast("Conversa e erros copiados. Cole na mensagem para o tutor.", "success"); }

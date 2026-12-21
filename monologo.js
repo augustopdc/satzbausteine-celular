@@ -212,7 +212,7 @@ function f432RenderFeedback() {
     h("details", null, h("summary", {text: "Ver o que o app entendeu em cada rodada"}),
       ...f432.rounds.map((r, k) => h("p", {class: "small-text"}, h("b", {text: (k + 1) + "ª: "}), h("span", {lang: "de", text: r.text || "(nada)"})))),
     h("p", {class: "muted small-text", text: "Palavras por minuto contam o que o app transcreveu; as pausas são silêncios de 1 s ou mais. As correções são automáticas: confira as dúvidas com o tutor."}),
-    h("div", {class: "row"}, h("button", {class: "primary", type: "button", onclick: () => f432Start(f432.topic.id)}, "Repetir com este tema"), h("button", {type: "button", onclick: f432Close}, "Outro tema"))));
+    h("div", {class: "row"}, falaVoltaButton(), h("button", {class: falaVoltaButton() ? "" : "primary", type: "button", onclick: () => f432Start(f432.topic.id)}, "Repetir com este tema"), h("button", {type: "button", onclick: f432Close}, "Outro tema"))));
 }
 function f432Close() {
   if (f432.rec) f432.rec.stop();

@@ -114,7 +114,7 @@ async function blitzWebOpen(catalog=false,word="",pt="",batch=[],resume=false){
   frame.className="blitz-frame";
   frame.src="blitz/index.html";
   frame.dataset.theme=document.documentElement.dataset.theme||"light";
-  blitzWebFrame={frame,start:{grammar:trilhaBlitz(),batch,resume,mode:catalog?"catalog":"",word,pt}};
+  blitzWebFrame={frame,start:{grammar:trilhaBlitz(),speech:falaBlitz(),batch,resume,mode:catalog?"catalog":"",word,pt}};
   document.body.append(frame);
   document.body.classList.add("inBlitz");
   frame.focus();
@@ -133,6 +133,7 @@ async function blitzWebBridge(sender,url,body){
       await intensiveRefresh();
       if(["home","reading","catalog","practice","escrita","grammar"].includes(args.to))showView(args.to);
       if(args.to==="trilha")trilhaAbrir();
+      if(args.to==="fala")falaAbrir();
       if(cloudConnected())cloudSync({force:true});
     },50);
     return true;

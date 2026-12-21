@@ -50,10 +50,18 @@ function blitzSummary(d, now = Date.now()) {
   for(const x of Array.isArray(d.stadt?.log)?d.stadt.log:[])
     if(x&&Number.isInteger(x.skill))result("Berlim",x.kind==="Conversa"?(x.spoken?2:5):skills[x.skill],x.score,x.time);
   const r = d.routine?.days?.[today] || {};
-  const index = Array.from({length:8},(_,i)=>i).find(i=>!r.done?.[i]);
+  const index = [0,6,2,1,5,3,4,7].find(i=>!r.done?.[i]); // ordem das etapas em blitz-plano.cjs
   const last = recent.slice(-6);
   const reviews=[];
+  // Palavra errada seis vezes ou mais só volta uma vez por dia (satzDescansa em blitz-plano.cjs).
+  const tries=new Map();
+  for(const e of d.events){
+    const key=JSON.stringify([e.id,e.m]),t=tries.get(key)||{miss:0,today:false};
+    t.miss+=e.ok?0:1;t.today||=e.day===today;tries.set(key,t);
+  }
+  const rests=x=>{const t=tries.get(JSON.stringify([x.id,x.m]));return !!t&&t.miss>=6&&t.today;};
   for(const row of Object.values(d.cards)){
+    if(rests(row))continue;
     const record=row.card,w=bank.get(row.id);
     if(!record||!w||!Number.isFinite(Date.parse(record.due)))continue;
     reviews.push({id:row.id,m:row.m,mode:"blitz",text:w.de,skill:row.m==="Escrita"?"production":row.m,
@@ -64,7 +72,7 @@ function blitzSummary(d, now = Date.now()) {
     remaining:index===undefined?0:Math.max(1,Math.ceil((r.targets?.[index]||5)-(r.elapsed?.[index]||0)/60)),
     day:r.done?.filter(Boolean).length||0, known:new Set(d.events.map(e=>e.id)).size,
     events:d.events.length,words:d.bank.length,xp:d.stadt?.xp||0,
-    due:Object.values(d.cards).filter(x=>new Date(x.card?.due)<=now).length};
+    due:Object.values(d.cards).filter(x=>new Date(x.card?.due)<=now&&!rests(x)).length};
 };
 
 if(typeof module!=="undefined")module.exports=blitzSummary;
