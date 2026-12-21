@@ -130,7 +130,7 @@ function profMemory(now=Date.now()){
   const blitz=new Map();
   for(const t of [...intensiveLocal?.evidence||[],...intensiveItems()]){
     const key=JSON.stringify([t.de,t.mode,t.at]);
-    if(blitz.has(key))continue;
+    if(blitz.has(key)||intensiveKept(t.de))continue; // B2 guardado não vira reforço
     blitz.set(key,true);
     const area=/artigo|verbo|regência|plura/i.test(t.mode)?3:/escuta|ouvir|auditiva|ditado/i.test(t.mode)?1:/oral|fala|pronúncia/i.test(t.mode)?2:4;
     // Repetir com a resposta ainda fresca não comprova retenção.

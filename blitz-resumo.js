@@ -60,8 +60,12 @@ function blitzSummary(d, now = Date.now()) {
     t.miss+=e.ok?0:1;t.today||=e.day===today;tries.set(key,t);
   }
   const rests=x=>{const t=tries.get(JSON.stringify([x.id,x.m]));return !!t&&t.miss>=6&&t.today;};
+  // Avançadas guardadas: mesma regra de satzGuardada em blitz-plano.cjs.
+  const misses=new Map();
+  for(const e of d.events)if(!e.ok)misses.set(e.id,(misses.get(e.id)||0)+1);
+  const kept=w=>!d.satzB2&&!!w&&(w.level==="B2"||w.level==="Expressão"&&(misses.get(w.id)||0)>=3);
   for(const row of Object.values(d.cards)){
-    if(rests(row))continue;
+    if(rests(row)||kept(bank.get(row.id)))continue;
     const record=row.card,w=bank.get(row.id);
     if(!record||!w||!Number.isFinite(Date.parse(record.due)))continue;
     reviews.push({id:row.id,m:row.m,mode:"blitz",text:w.de,skill:row.m==="Escrita"?"production":row.m,
@@ -72,7 +76,8 @@ function blitzSummary(d, now = Date.now()) {
     remaining:index===undefined?0:Math.max(1,Math.ceil((r.targets?.[index]||5)-(r.elapsed?.[index]||0)/60)),
     day:r.done?.filter(Boolean).length||0, known:new Set(d.events.map(e=>e.id)).size,
     events:d.events.length,words:d.bank.length,xp:d.stadt?.xp||0,
-    due:Object.values(d.cards).filter(x=>new Date(x.card?.due)<=now&&!rests(x)).length};
+    due:Object.values(d.cards).filter(x=>new Date(x.card?.due)<=now&&!rests(x)&&!kept(bank.get(x.id))).length,
+    guardadas:d.bank.filter(w=>misses.has(w.id)&&kept(w)).map(w=>w.de)};
 };
 
 if(typeof module!=="undefined")module.exports=blitzSummary;

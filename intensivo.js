@@ -11,6 +11,8 @@ function intensiveMerge(...sources) {
   }
   return [...map.values()].sort((a,b)=>b.at-a.at || a.de.localeCompare(b.de) || a.mode.localeCompare(b.mode)).slice(0,120);
 }
+// Palavras avançadas guardadas no BLITZ (satzGuardada): fora também do reforço e da produção rápida.
+function intensiveKept(de) { return !!intensiveLocal?.guardadas?.includes(de); }
 function intensiveItems() { return progress.practice?.intensive || []; }
 function intensiveToday() { return intensiveLocal?.today===dateKey()?intensiveLocal:null; }
 function intensiveCount(key) {
@@ -62,7 +64,7 @@ function intensiveRoute(load,rest) {
 function intensiveWords() {
   const result=new Set();
   for (const i of intensiveItems()) {
-    if (i.ok || intensiveItems().some(x=>x.de===i.de && x.mode==="Produção rápida" && x.ok && x.at>i.at && i.mode==="Escrita") || Date.now()-i.at>30*86400000) continue;
+    if (i.ok || intensiveKept(i.de) || intensiveItems().some(x=>x.de===i.de && x.mode==="Produção rápida" && x.ok && x.at>i.at && i.mode==="Escrita") || Date.now()-i.at>30*86400000) continue;
     const word=i.de.replace(/^(der|die|das) /i,"").trim();
     if (/^[\p{L} -]{3,45}$/u.test(word)) result.add(word);
     if (result.size>=6) break;
@@ -91,7 +93,7 @@ function intensiveDrill(target) {
   for(const r of rows) if(!last.has(r.de)) last.set(r.de,r);
   const focus=rows.find(t=>t.de===target&&["Escrita","Produção rápida"].includes(t.mode));
   if(focus)last.set(target,focus);
-  const queue=[...last.values()].filter(r=>r.mode!=="Produção rápida"||dateKey(new Date(r.at))!==dateKey())
+  const queue=[...last.values()].filter(r=>!intensiveKept(r.de)).filter(r=>r.mode!=="Produção rápida"||dateKey(new Date(r.at))!==dateKey())
     .sort((a,b)=>Number(b.de===target)-Number(a.de===target)||Number(a.ok)-Number(b.ok)).slice(0,5);
   const dlg=h("dialog",{class:"grammar-dialog","aria-label":"Produção rápida"});
   const close=h("button",{class:"quiet",onclick:()=>dlg.close()},"Fechar");
