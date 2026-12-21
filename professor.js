@@ -57,14 +57,14 @@ function profReviews(load,now=Date.now()){
   if(load.dueProd+load.dueListen)for(const [id,c] of Object.entries(progress.cards)){
     const card=byId.get(id);
     if(!card||isHiddenCard(card))continue;
-    for(const mode of ["production","listening"]){
+    for(const mode of ["production"]){
       const r=c[mode];
       if(!r||!(r.due<end)||(mode==="production"&&tag(card,"Modus")!=="Produktion"))continue;
       candidates.push({id,mode,text:card.frase,skill:mode,due:r.due,stability:r.stability,lastReviewed:r.lastReviewed,again:r.lastGrade==="again"});
     }
   }
   const info=intensiveToday();
-  if(!info?.paused)for(const r of info?.reviews||[])if(r.due<=now)candidates.push(r);
+  if(!info?.paused)for(const r of info?.reviews||[])if(r.due<=now&&!/ditado|escuta|ouvir|auditiva/i.test(r.m))candidates.push(r);
   // Deixar para o fim o mesmo estímulo já recuperado no outro motor.
   // Uma falha ou uma modalidade diferente continua prioritária.
   const recent=new Map();
@@ -229,7 +229,7 @@ function profPlan(items,load){
   }
   let priority=false;
   if(!rest&&!info?.fatigue&&mins>=2){
-    const rows=profMemory(),task=profReinforcement(rows);
+    const rows=profMemory(),task=profReinforcement(rows.filter(x=>x.area!==1));
     // Após um bloco de revisão, intercalar um reforço. Uma tentativa no
     // reforço devolve a prioridade à fila, mesmo quando houve erro.
     const last=rows[0];

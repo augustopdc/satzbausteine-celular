@@ -26,7 +26,10 @@ function blitzSummary(d, now = Date.now()) {
   for (const [k,r] of Object.entries(d.routine?.days||{})) {
     if (!/^\d{4}-\d\d-\d\d$/.test(k)) continue;
     const ms = (r.elapsed||[]).reduce((sum,t)=>sum+Math.max(0,Number(t)||0)*1000,0);
-    if(ms) day(k).ms = Math.max(day(k).ms,ms);
+    if(ms){
+      const video=Math.min(ms,Math.max(0,Number(r.youtubeMin)||0)*60000);
+      day(k).ms=Math.max(day(k).ms+video,ms);
+    }
   }
   // Mesma ordem das seis competências do Campus. Não exportar falas,
   // tópicos, mensagens, anotações ou conteúdo dos testes.

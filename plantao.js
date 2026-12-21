@@ -170,7 +170,7 @@ function reviewsLeftToday(plan, dueTotal) {
 }
 /* Resumo de hoje para o início, o treino e o lembrete. */
 function todayLoad() {
-  const plan = dayPlan(), rawProd = countDue("production"), rawListen = countDue("listening");
+  const plan = dayPlan(), rawProd = countDue("production"), rawListen = 0 /* Escuta externa, fora da fila automática */;
   let left = reviewsLeftToday(plan, rawProd + rawListen);
   const dueProd = Math.min(rawProd, left);
   left -= dueProd;
@@ -180,7 +180,7 @@ function todayLoad() {
 }
 /* Limite de novas do dia já considerando o tempo: nunca passa do limite do tipo de dia. */
 function freshLimitToday(plan = dayPlan()) {
-  const reviews = Math.min(reviewsLeftToday(plan), countDue("production") + countDue("listening"));
+  const reviews = Math.min(reviewsLeftToday(plan), countDue("production"));
   return Math.min(plan.newLimit, introducedToday() + freshRoomToday(plan, reviews));
 }
 /* Probabilidade de lembrar agora (FSRS); menor = mais urgente. */
