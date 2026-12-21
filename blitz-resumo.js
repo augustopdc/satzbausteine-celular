@@ -61,9 +61,13 @@ function blitzSummary(d, now = Date.now()) {
   }
   const rests=x=>{const t=tries.get(JSON.stringify([x.id,x.m]));return !!t&&t.miss>=6&&t.today;};
   // Avançadas guardadas: mesma regra de satzGuardada em blitz-plano.cjs.
-  const misses=new Map();
-  for(const e of d.events)if(!e.ok)misses.set(e.id,(misses.get(e.id)||0)+1);
-  const kept=w=>!d.satzB2&&!!w&&(w.level==="B2"||w.level==="Expressão"&&(misses.get(w.id)||0)>=3);
+  const misses=new Map(),tail=new Map();
+  for(const e of d.events){
+    if(!e.ok)misses.set(e.id,(misses.get(e.id)||0)+1);
+    tail.set(e.id,[...tail.get(e.id)||[],!!e.ok].slice(-3));
+  }
+  const base=d.bank.some(w=>(w.level==="A1"||w.level==="A2")&&!tail.has(w.id));
+  const kept=w=>!d.satzB2&&!!w&&(!!d.satzFora?.[w.id]||w.level==="B2"||w.level==="B1"&&base&&(!tail.has(w.id)||tail.get(w.id).includes(false))||w.level==="Expressão"&&(misses.get(w.id)||0)>=3);
   for(const row of Object.values(d.cards)){
     if(rests(row)||kept(bank.get(row.id)))continue;
     const record=row.card,w=bank.get(row.id);
@@ -77,7 +81,7 @@ function blitzSummary(d, now = Date.now()) {
     day:r.done?.filter(Boolean).length||0, known:new Set(d.events.map(e=>e.id)).size,
     events:d.events.length,words:d.bank.length,xp:d.stadt?.xp||0,
     due:Object.values(d.cards).filter(x=>new Date(x.card?.due)<=now&&!rests(x)&&!kept(bank.get(x.id))).length,
-    guardadas:d.bank.filter(w=>misses.has(w.id)&&kept(w)).map(w=>w.de)};
+    guardadas:d.bank.filter(w=>tail.has(w.id)&&kept(w)).map(w=>w.de)};
 };
 
 if(typeof module!=="undefined")module.exports=blitzSummary;
