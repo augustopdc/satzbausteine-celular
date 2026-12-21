@@ -77,6 +77,8 @@ function liveEverydayLines(level, formal) {
 }
 function liveSystemPrompt(base, pace = livePace(), topic = conv.topic) {
   const lang = topic && topic.teacher && typeof profLiveLanguage === "function" ? profLiveLanguage() + " " : "Speak ONLY German, never English or Portuguese, even if he uses them. ";
+  if (topic && topic.guia) return base + "\n\nThis is a LIVE VOICE CALL with Luiz. " + guiaLive() + " " + LIVE_PACES.find(x => x[0] === pace)[2] +
+    " If he interrupts you, stop and react to what he just said.";
   return base + "\n\nThis is a LIVE VOICE CALL with Luiz (German level " + convLevel() + "). " + lang +
     LIVE_PACES.find(x => x[0] === pace)[2] + " Short turns (1 to 3 short sentences), simple words at his level. " +
     "React like a real person: you may be surprised, amused or curious, and you do not need to ask a question every time. " +
@@ -172,6 +174,7 @@ function liveCloseMe(spoken = true) {
   if (draft && draft.isConnected) draft.replaceWith(bubble); else $("convChat").append(bubble);
   convScroll();
   convCheckTurn(turn, bubble); // correção do Gemma, sem esperar
+  guiaTurno(turn);
   L.awaiting = true; // até ela começar a responder: “pensa…” na sala
 }
 function liveCloseHer(interrupted) {
@@ -183,6 +186,7 @@ function liveCloseHer(interrupted) {
   const de = interrupted ? text + " …" : text;
   const turn = {who: "partner", de, interrupted: !!interrupted, live: true};
   conv.turns.push(turn);
+  guiaTurno(turn);
   conv.messages.push({role: "assistant", content: de});
   const bubble = convBubble(turn);
   if (draft && draft.isConnected) draft.replaceWith(bubble); else $("convChat").append(bubble);
@@ -263,7 +267,7 @@ async function liveBegin(topic, opening) {
   }
   catch (e) { liveEnd(); setStatus("Não consegui abrir a conversa ao vivo: " + cleanIpcError(e, "erro"), "error"); return; }
   // Saiu da tela ou abriu outra conversa: encerra a ligação.
-  L.watch = setInterval(() => { if (conv.live !== L || conv.token !== L.token || currentView !== "conversa") liveEnd(L); }, 1000);
+  L.watch = setInterval(() => { if (conv.live !== L || conv.token !== L.token || currentView !== "conversa") liveEnd(L); else guiaVigia(); }, 1000);
 }
 function liveEnd(only) {
   const L = conv.live;

@@ -20,7 +20,7 @@ function profIsPt(text) {
   return n >= 2 || (words.length <= 3 && n >= 1 && !["na", "no", "so", "da", "um", "ja"].includes(words[0]));
 }
 /* Fala dele que não deve passar pela correção nem pelo tutor: pergunta em português na aula. */
-function profSkipCheck(turn) { return !!(conv.topic && conv.topic.teacher && turn && profIsPt(turn.de)); }
+function profSkipCheck(turn) { return !!(conv.topic && (conv.topic.teacher || conv.topic.guia) && turn && profIsPt(turn.de)); }
 
 function profTopic(id) {
   const t = GRAMMAR_BY_ID.get(id);

@@ -47,6 +47,9 @@ function sanitizeConversa(src) {
   // O ponto da conversa (conversa-foco.js): o erro que ele está treinando e se acertou nas conversas seguintes.
   const foco = src && typeof sanitizeFoco === "function" ? sanitizeFoco(src.foco) : null;
   if (foco) out.foco = foco;
+  // Tempo na conversa por dia (fala-dia.js), conte ou não com Terminar.
+  for (const [d, ms] of Object.entries(src && src.tempo || {}).sort().slice(-120))
+    if (/^\d{4}-\d\d-\d\d$/.test(d) && Number(ms) > 0) (out.tempo = out.tempo || {})[d] = Math.min(864e5, Math.round(Number(ms)));
   if (!src || !Array.isArray(src.sessions)) return out;
   const str = (v, n) => String(v == null ? "" : v).slice(0, n);
   out.sessions = src.sessions.filter(s => s && Number.isFinite(Number(s.at)) && Number(s.at) > 0)
@@ -69,6 +72,7 @@ function sanitizeConversa(src) {
         rel: Math.max(0, Math.min(5, Math.round(Number(s.innere.rel) || 0))), ueb: Math.max(0, Math.min(3, Math.round(Number(s.innere.ueb) || 0)))}} : {}),
       ...(s.krimi && s.krimi.id ? {krimi: {id: str(s.krimi.id, 40), solved: !!s.krimi.solved, asked: Math.max(0, Math.min(3, Math.round(Number(s.krimi.asked) || 0))),
         tries: Math.max(0, Math.min(99, Math.round(Number(s.krimi.tries) || 0)))}} : {}),
+      ...(sanitizeGuia(s.guia) ? {guia: sanitizeGuia(s.guia)} : {}),
       ...(s.mission && Number(s.mission.total) > 0 ? {mission: {done: Math.max(0, Math.min(Number(s.mission.total), Math.round(Number(s.mission.done) || 0))), total: Math.round(Number(s.mission.total))}} : {})}))
     .sort((a, b) => a.at - b.at).slice(-300);
   return out;
@@ -104,6 +108,7 @@ function mergeConversa(local, incoming) {
     const mine = out.memory.arcs[p];
     if (!mine || a.updatedAt > mine.updatedAt || (a.updatedAt === mine.updatedAt && a.ep > mine.ep)) out.memory.arcs[p] = a;
   }
+  for (const [d, ms] of Object.entries(inc.tempo || {})) (out.tempo = out.tempo || {})[d] = Math.max(out.tempo[d] || 0, ms);
   if (inc.foco && (!out.foco || inc.foco.updatedAt > out.foco.updatedAt)) out.foco = inc.foco;
   return out;
 }
@@ -138,7 +143,7 @@ const CONV_MOODS = {
   cetico: {pt: "Desconfiado", lines: ["Your mood today: a little sceptical. Before you agree to something important, ask one practical question to check it (a document, a date, a number).",
     "Stay polite; once he answers your check, cooperate normally."]}};
 const CONV_MOOD_KEYS = Object.keys(CONV_MOODS);
-function convMoodOn(topic) { return !!topic && !topic.impro && !!topic.role && !topic.patient && !topic.game && !topic.teacher && !topic.innere && !topic.krimi; }
+function convMoodOn(topic) { return !!topic && !topic.impro && !!topic.role && !topic.patient && !topic.game && !topic.teacher && !topic.guia && !topic.innere && !topic.krimi; }
 /* Puro: o mesmo tema na mesma sessão (n = conversas já feitas nele) dá sempre o mesmo humor; a escolha manual vence. */
 function convMoodPick(topicId, n, choice = "auto") {
   if (CONV_MOODS[choice]) return choice;
@@ -213,13 +218,14 @@ function convKnownSentences(max = 40) {
     .map(c => [c, Number((modeProgress(c.id, "production") || {}).stability) || 0])
     .sort((a, b) => b[1] - a[1]).slice(0, max).map(([c]) => c.frase);
 }
-function convName(topic = conv.topic) { return topic && topic.teacher ? topic.teacher.name : topic && topic.persona ? topic.persona.name : topic && topic.role ? topic.rolePt : CONV_NAMES[settings.convVoice] || "Jonas"; }
+function convName(topic = conv.topic) { return topic && topic.guia ? PROF_TEACHER.name : topic && topic.teacher ? topic.teacher.name : topic && topic.persona ? topic.persona.name : topic && topic.role ? topic.rolePt : CONV_NAMES[settings.convVoice] || "Jonas"; }
 /* Situações usam Sie, exceto as cenas informais (improviso de cena com du). */
 function convSie(topic = conv.topic) { return topic && topic.persona ? !!topic.persona.sie : !!(topic && topic.role && topic.sie !== false); }
 function convSystemPrompt({name, level, topic, known, mood = null, live = false, livePlan = null}) {
   if (topic.impro) return motorPrompt(topic.impro,level);
   if (topic.patient && typeof fspPatientPrompt === "function") return fspPatientPrompt(topic, level);
   if (topic.game && typeof wasPrompt === "function") return wasPrompt(topic, level);
+  if (topic.guia) return guiaPrompt(topic);
   if (topic.teacher && typeof profPrompt === "function") return profPrompt(topic, level);
   if (topic.innere && typeof innerePrompt === "function") return innerePrompt(topic, level);
   if (topic.krimi && typeof krimiPrompt === "function") return krimiPrompt(topic, level);
@@ -587,7 +593,7 @@ async function convCheckTurn(turn, bubble, onEarly = null) {
   turn.check = convCheckResult(turn.de, j, level);
   convCheckMark(turn, bubble);
   if (typeof focoObserve === "function") focoObserve(turn);
-  if (conv.topic && conv.topic.teacher && typeof missionRender === "function") missionRender(); // placar da professora
+  if (conv.topic && (conv.topic.teacher || conv.topic.guia) && typeof missionRender === "function") missionRender(); // placar da professora
 }
 /* ---------- Correção de tutor (06/11/2026; proposta em _dev/.cache/conversa-tutor) ----------
    A correção da fala roda ANTES da resposta e o app escolhe, por regra, UM movimento; a parceira só recebe uma nota
@@ -599,7 +605,7 @@ const CONV_TUTOR_WAIT = 3000; // espera máxima pela correção antes de a parce
    e a correção aparece no seu balão quando chegar (medido em 10/11/2026: a espera de 1–3 s pesava no ritmo). */
 const CONV_TUTOR_WAIT_VOICE = 900;
 function convTutorOn(topic = conv.topic) {
-  return !!topic && !topic.impro && !topic.patient && !topic.game && !topic.innere && !topic.krimi && convCheckLevel() !== "off" && convAvailable();
+  return !!topic && !topic.impro && !topic.guia && !topic.patient && !topic.game && !topic.innere && !topic.krimi && convCheckLevel() !== "off" && convAvailable();
 }
 function convTutorFresh() { return {counts: {}, pending: null, fixes: [], moves: 0, reparos: 0}; }
 /* As palavras que a correção põe (o que mudou), para destacar no balão dela e para saber se ele consertou. */
@@ -770,7 +776,7 @@ const CONV_GUARD_WAIT = 350, CONV_GUARD_REPAIR_WAIT = 2500;
 function convGuardOn() { return typeof ltAvailable === "function" && ltAvailable(); }
 /* Falas em que ela cita uma palavra ou deixa “…” de propósito (movimentos do tutor) não são conferidas. */
 function convGuardSkip(text, move) {
-  return !!(move && (move.kind === "elicit" || move.kind === "hint")) || !!(conv.topic && conv.topic.teacher && typeof profIsPt === "function" && profIsPt(text)) || /[…„“”‚‘"«»]|\.\.\./.test(text) || String(text).trim().split(/\s+/).length < 2;
+  return !!(move && (move.kind === "elicit" || move.kind === "hint")) || !!(conv.topic && (conv.topic.teacher || conv.topic.guia) && typeof profIsPt === "function" && profIsPt(text)) || /[…„“”‚‘"«»]|\.\.\./.test(text) || String(text).trim().split(/\s+/).length < 2;
 }
 /* Puro: aplica as correções seguras. Devolve o texto, o que foi trocado e o que ficou em aberto (várias sugestões). */
 function convGuardApply(text, matches) {
@@ -832,7 +838,7 @@ async function convGuard(text, move = null, waitMs = CONV_GUARD_WAIT) {
    não é de pergunta (se ela já disse outra coisa). Só nas conversas livres e com as pessoas; atendente, paciente,
    jogo, missão, cena e livro precisam perguntar. */
 function convShapeOn(topic = conv.topic) {
-  return !!topic && !topic.patient && !topic.game && !topic.mission && !topic.role && !topic.script && !topic.book && !topic.teacher;
+  return !!topic && !topic.patient && !topic.game && !topic.mission && !topic.role && !topic.script && !topic.book && !topic.teacher && !topic.guia;
 }
 const convWordCount = text => String(text || "").split(/\s+/).filter(w => normWord(w)).length;
 /* Frases que são pergunta de verdade (4+ palavras): “Na?”, “Echt?”, “Und du?” não contam. */
@@ -1009,7 +1015,7 @@ function convSpeaker({voice, slow = false, group, onStart} = {}) {
     const t = convClean(text);
     if (!t || sp.canceled) return;
     // Professora: as vozes locais são alemãs; a explicação em português fica só escrita.
-    if (conv.topic && conv.topic.teacher && typeof profIsPt === "function" && profIsPt(t)) return;
+    if (conv.topic && (conv.topic.teacher || conv.topic.guia) && typeof profIsPt === "function" && profIsPt(t)) return;
     sp.items.push({text: t, audio: window.satzDesktop.ttsLocal(t, {voice, slow, group: sp.group})});
     if (kick) kick();
   };
@@ -1055,7 +1061,7 @@ function convLocalSay(text, slow = false) {
   return sp;
 }
 /* A explicação da professora em português é mais longa que uma fala de conversa. */
-function convTurnTokens() { return conv.topic && conv.topic.teacher ? 360 : 160; }
+function convTurnTokens() { return conv.topic && (conv.topic.teacher || conv.topic.guia) ? 360 : 160; }
 function convNewId() { return "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 const convStreams = new Map();
 function convBindDeltas() {
@@ -1221,6 +1227,7 @@ function renderConvSetup() {
         last ? h("span", {class: "muted small-text", text: plural(data.sessions.length, "conversa feita", "conversas feitas") + " · última em " + new Date(last.at).toLocaleDateString("pt-BR")}) : null),
       lvlHelp),
     typeof liveSetupNode === "function" ? liveSetupNode() : null,
+    guiaSetupNode(),
     seg,
     h("p", {class: "mode-desc", text: CONV_TABS.find(x => x[0] === tab)[2]}),
     ...Object.entries(panes).map(([id, nodes]) => h("div", {class: "conv-pane", hidden: id !== tab}, ...nodes.flat())));
@@ -1306,6 +1313,7 @@ function openConversa(id) {
 }
 function openConversaTopic(topic) {
   if (!topic) return;
+  guiaGuardar();
   if (typeof navConvMode === "function") setTimeout(() => navConvMode(), 0);
   if (conv.live && typeof liveEnd === "function") liveEnd();
   const level = topic.nivel || convLevel();
@@ -1324,9 +1332,10 @@ function openConversaTopic(topic) {
     h("span", {class: "tag", text: "Com: " + convName(topic)}), mood ? h("span", {class: "tag", text: "Humor: " + CONV_MOODS[mood].pt.toLowerCase()}) : null,
     topic.phone ? h("span", {class: "tag", text: "Ao telefone"}) : null);
   convFlowSync();
+  guiaReset(topic);
   if (typeof missionReset === "function") missionReset(topic);
   $("convFlowBtn").hidden = !!topic.impro;
-  $("convSetting").textContent = topic.impro ? topic.brief + " Responda por voz ou texto. Correção no fim." : topic.teacher ? "Treino de " + topic.teacher.title + ": " + topic.teacher.name + " explica em português e treina com você em alemão. Pergunte em português quando quiser."
+  $("convSetting").textContent = topic.guia ? "A Anke conduz e corrige na hora. Travou? Fale em português ou toque em Me ajuda." : topic.impro ? topic.brief + " Responda por voz ou texto. Correção no fim." : topic.teacher ? "Treino de " + topic.teacher.title + ": " + topic.teacher.name + " explica em português e treina com você em alemão. Pergunte em português quando quiser."
     : topic.innere ? "Plantão noturno na clínica médica: o paciente só conta o que você perguntar. Peça os exames em alemão no prontuário, dê a hipótese e passe o caso para o Oberarzt."
     : topic.krimi ? topic.krimi.aberturaPt + " Interrogue as três pessoas (abas acima do chat) e descubra quem mente."
     : topic.game ? "Você é o médico: o paciente não sabe o que tem. Pergunte, descubra os sintomas e dê o diagnóstico."
@@ -1352,7 +1361,7 @@ function openConversaTopic(topic) {
   if (settings.convHandsFree) vadLoad();
   if (convLocal()) window.satzDesktop.ttsLocalWarm(convLocalVoice(topic)).then(() => window.satzDesktop.ttsLocalWarm(convLocalVoice(topic), true)).catch(() => {});
   const opening = topic.innere && typeof INNERE_START !== "undefined" ? INNERE_START : topic.krimi && typeof krimiStart === "function" ? krimiStart(topic)
-    : topic.teacher && typeof profStart === "function" ? profStart(topic) : topic.lesson && typeof msFechoStart === "function" ? msFechoStart(topic) : topic.persona && typeof pessoaStart === "function" ? pessoaStart(topic.persona, topic.noteLine, topic.book, livePlan) : CONV_START;
+    : topic.guia ? guiaStart(topic) : topic.teacher && typeof profStart === "function" ? profStart(topic) : topic.lesson && typeof msFechoStart === "function" ? msFechoStart(topic) : topic.persona && typeof pessoaStart === "function" ? pessoaStart(topic.persona, topic.noteLine, topic.book, livePlan) : CONV_START;
   // Ao vivo (piloto): a ligação pelo Gemini Live cuida da voz; o resto da sala é o mesmo.
   if (live) { convSetBusy(false, ""); liveBegin(topic, opening); return; }
   if (topic.luizStarts) { convSetBusy(false, "Você começa: cumprimente e faça a sua pergunta."); $("convText").focus(); if (settings.convHandsFree) convListen(); }
@@ -1871,6 +1880,8 @@ function convOpenMark() {
   document.body.classList.toggle("conv-open", typeof currentView !== "undefined" && currentView === "conversa" && !!conv.topic && !!room && !room.hidden);
 }
 function convResetNow() {
+  if (conv.live) liveEnd();
+  guiaGuardar();
   conv.token++;
   if (typeof navConvMode === "function") setTimeout(() => navConvMode(), 0);
   convInterrupt();

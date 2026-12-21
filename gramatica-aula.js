@@ -75,7 +75,7 @@ function aulaHero(box, infos) {
 function gramGoalsList(box, infos = gramInfos()) {
   const byId = new Map(infos.map(x => [x.t.id, x]));
   const opened = gram.familiesOpen || (gram.familiesOpen = new Set());
-  fill(box, h("section", {class: "gram-zone"}, trilhaLista(), h("h2", {class: "label gram-sec", text: "Todos os tópicos"}),
+  fill(box, h("section", {class: "gram-zone"}, satzbauCard(), trilhaLista(), h("h2", {class: "label gram-sec", text: "Todos os tópicos"}),
     ...GRAM_GOALS.map(([id, title, ids]) => {
       const list = ids.map(k => byId.get(k)).filter(Boolean);
       const d = h("details", {class: "gram-family", dataset: {family: id}},
@@ -125,6 +125,7 @@ function startAula(id, why = "") {
   const falar = tracks.length ? [{k: "falar", track: tracks[Math.floor(Math.random() * tracks.length)]}] : [];
   const steps = [{k: "entender"}, {k: "ver", cards: ver}, ...prod.map(card => ({k: "produzir", card})), ...falar, ...aulaFixItems(id, pool, used), {k: "usar"}];
   Object.assign(aula, {id, steps, i: 0, why, res: null, busy: false, score: {prod: 0, prodN: 0, prodHelp: 0, fix: 0, fixN: 0, fixHelp: 0}});
+  if (satz.on) satzPara();
   stopAudio();
   trilha.tick = 0;
   $("grammarList").hidden = true;

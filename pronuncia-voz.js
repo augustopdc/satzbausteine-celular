@@ -125,7 +125,8 @@ async function pvDecode(buf) {
 }
 /* Grava até você parar de falar: mede o ruído por 250 ms, começa quando o volume passa de 3× o ruído e para depois de
    0,7 s de silêncio (ou 4 s no total). Sem cancelamento de eco nem ganho automático, para não deformar o som. */
-async function pvRecord(onState, onLevel) {
+/* opts (Satzbau): max = duração, quiet = silêncio que encerra, wait = espera até a fala começar. */
+async function pvRecord(onState, onLevel, {max = 4000, quiet = 700, wait = max} = {}) {
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}); }
   catch (e) { setStatus("Acesso ao microfone negado ou indisponível. Verifique o microfone nas configurações de privacidade do Windows.", "error"); return null; }
@@ -147,7 +148,7 @@ async function pvRecord(onState, onLevel) {
       else {
         const loud = v > Math.max(.004, 3 * noise / Math.max(1, nN));
         if (loud) { if (!spoke && onState) onState("fala"); spoke = true; lastLoud = now; }
-        if ((spoke && now - lastLoud > 700) || now > 4000) { resolve(); return; }
+        if ((spoke && now - lastLoud > quiet) || now > (spoke ? max : wait)) { resolve(); return; }
       }
       setTimeout(tick, 30);
     };

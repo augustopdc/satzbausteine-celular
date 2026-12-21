@@ -811,6 +811,7 @@ function showView(view) {
   if (currentView === "menschen" && view !== "menschen") msStop();
   if (currentView === "artigos" && view !== "artigos" && art.clip) art.clip.stop();
   if (currentView === "grammar" && view !== "grammar" && typeof gbStop === "function") gbStop();
+  if (view !== "grammar" && satz.on) satzPara();
   if (currentView !== view) stopAudio();
   currentView = view;
   document.body.dataset.view = view;

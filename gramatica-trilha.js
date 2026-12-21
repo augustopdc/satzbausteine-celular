@@ -28,6 +28,7 @@ function sanitizeTrilha(src, out) {
   for (const [day, ms] of Object.entries((src && src.ms) || {}).sort().slice(-60)) {
     if (/^\d{4}-\d\d-\d\d$/.test(day) && Number(ms) > 0) (out.ms || (out.ms = {}))[day] = Math.min(864e5, Math.round(Number(ms)));
   }
+  if (src && src.satz) { const s = sanitizeSatz(src.satz); if (Object.keys(s.i).length) out.satz = s; }
   return out;
 }
 /* Aula feita vence “já sei”; entre iguais, vale a primeira vez. O tempo do dia não soma: a mesma aula pode vir dos dois lados. */
@@ -41,6 +42,7 @@ function mergeTrilha(a, b, out) {
     const m = out.ms || (out.ms = {});
     m[day] = Math.max(m[day] || 0, ms);
   }
+  if (x.satz || y.satz) out.satz = mergeSatz(x.satz, y.satz);
   return out;
 }
 /* Meta do dia: o que faltava no começo de hoje dividido pelos dias até o prazo (menos a reserva de revisão).
@@ -99,10 +101,10 @@ function trilhaAula(id) { startAula(id, "Trilha de gramática"); }
 // ---------- BLITZ ----------
 /* O que a etapa 3 do BLITZ mostra. Só números e o título público do tópico. */
 function trilhaBlitz() {
-  if (aula.id && currentView === "grammar") trilhaTempo(true);
+  if ((aula.id || satz.on) && currentView === "grammar") trilhaTempo(true);
   const p = trilhaPlano(), id = trilhaAberta() ? aula.id : p.next;
   return {day: dateKey(), sec: Math.round(trilhaMsHoje() / 1000), total: p.total, done: p.done, today: p.hoje, goal: p.goal, open: trilhaAberta(),
-    next: id ? {title: GRAMMAR_BY_ID.get(id).title, level: gramLevelOf(id)} : null, review: trilhaRevisar().length};
+    next: id ? {title: GRAMMAR_BY_ID.get(id).title, level: gramLevelOf(id)} : null, review: trilhaRevisar().length, satz: satzAtual().title};
 }
 function trilhaAberta() { return !!aula.id && aula.i < aula.steps.length; }
 /* Chamado pelo BLITZ: retoma a aula interrompida ou começa a próxima. */
@@ -174,5 +176,5 @@ function trilhaFim(id) {
   const p = trilhaPlano(), ok = p.hoje >= p.goal, back = trilhaBlitzButton(ok && trilha.blitz);
   if (!p.next) return null;
   const go = h("button", {class: ok && trilha.blitz ? "small" : "primary", type: "button", onclick: () => trilhaAula(p.next)}, (ok ? "Adiantar mais um: " : "Próximo da trilha: ") + GRAMMAR_BY_ID.get(p.next).title);
-  return {text: "Trilha: " + p.done + " de " + p.total + " · hoje " + p.hoje + " de " + p.goal + (ok ? ". Meta do dia cumprida." : "."), buttons: ok && trilha.blitz ? [back, go] : [go, back]};
+  return {text: "Trilha: " + p.done + " de " + p.total + " · hoje " + p.hoje + " de " + p.goal + (ok ? ". Meta do dia cumprida." : "."), buttons: [...(ok && trilha.blitz ? [back, go] : [go, back]), h("button", {type: "button", onclick: () => satzbauAbrir()}, "Satzbau falado")]};
 }

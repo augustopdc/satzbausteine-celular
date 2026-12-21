@@ -133,6 +133,7 @@ async function blitzWebBridge(sender,url,body){
       await intensiveRefresh();
       if(["home","reading","catalog","practice","escrita","grammar"].includes(args.to))showView(args.to);
       if(args.to==="trilha")trilhaAbrir();
+      if(args.to==="satzbau")satzbauBlitz();
       if(args.to==="fala")falaAbrir();
       if(cloudConnected())cloudSync({force:true});
     },50);

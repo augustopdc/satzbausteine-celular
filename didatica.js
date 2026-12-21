@@ -351,6 +351,7 @@ function openGrammarDialog(id) {
 }
 function renderGrammar() {
   if (typeof gbStop === "function") gbStop();
+  if (satz.on) satzPara();
   if (typeof gbLoadIndex === "function") gbLoadIndex();
   $("grammarDetail").hidden = true;
   $("grammarList").hidden = false;

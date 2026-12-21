@@ -224,10 +224,11 @@ function missionPromptLines(topic) {
 
 // ---------- Estado na sala da Conversa ----------
 const mis = {topic: null, tries: [], solved: null, manual: new Set(), reveal: false};
-function missionReset(topic) { Object.assign(mis, {topic: topic && (topic.game || topic.mission || topic.lesson || topic.teacher || topic.innere || topic.krimi) ? topic : null, tries: [], solved: null, manual: new Set(), reveal: false, recorded: false, innere: null, krimi: null}); missionRender(); }
+function missionReset(topic) { Object.assign(mis, {topic: topic && (topic.game || topic.mission || topic.lesson || topic.teacher || topic.guia || topic.innere || topic.krimi) ? topic : null, tries: [], solved: null, manual: new Set(), reveal: false, recorded: false, innere: null, krimi: null}); missionRender(); }
 /* Depois de cada fala sua: no jogo, um diagnóstico certo dito na conversa já vale; nas missões, a lista se marca sozinha. */
 function missionAfterTurn(turn) {
   if (!mis.topic) return;
+  if (mis.topic.guia) return guiaTurno(turn);
   if (mis.topic.innere && typeof innereAfterTurn === "function") innereAfterTurn(turn);
   if (mis.topic.game && !mis.solved && !mis.reveal) {
     const g = wasGuess(turn.de);
@@ -251,6 +252,7 @@ function missionRender() {
   if (!box) return;
   if (!mis.topic) { box.hidden = true; box.replaceChildren(); return; }
   box.hidden = false;
+  if (mis.topic.guia) return guiaPanel(box);
   if (mis.topic.teacher) return profPanel(box);
   if (mis.topic.lesson) return msFechoPanel(box);
   if (mis.topic.innere) return innerePanel(box);
@@ -289,6 +291,7 @@ function missionRender() {
 /* O que vai junto da sessão salva (jogo: caso e resultado; missão: metas cumpridas). */
 function missionSessionExtra() {
   if (!mis.topic) return {};
+  if (mis.topic.guia) return guiaSessionExtra();
   if (mis.topic.teacher) return profSessionExtra();
   if (mis.topic.lesson) return msFechoSessionExtra();
   if (mis.topic.innere) return innereSessionExtra();
@@ -299,6 +302,7 @@ function missionSessionExtra() {
 }
 function missionSummaryNode() {
   if (!mis.topic) return null;
+  if (mis.topic.guia) return guiaSummaryNode();
   if (mis.topic.teacher) return profSummaryNode();
   if (mis.topic.lesson) return msFechoSummaryNode();
   if (mis.topic.innere) return innereSummaryNode();
