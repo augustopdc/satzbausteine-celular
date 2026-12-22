@@ -66,8 +66,8 @@ function blitzSummary(d, now = Date.now()) {
     if(!e.ok)misses.set(e.id,(misses.get(e.id)||0)+1);
     tail.set(e.id,[...tail.get(e.id)||[],!!e.ok].slice(-3));
   }
-  const base=d.bank.some(w=>(w.level==="A1"||w.level==="A2")&&!tail.has(w.id));
-  const kept=w=>!d.satzB2&&!!w&&(!!d.satzFora?.[w.id]||w.level==="B2"||w.level==="B1"&&base&&(!tail.has(w.id)||tail.get(w.id).includes(false))||w.level==="Expressão"&&(misses.get(w.id)||0)>=3);
+  const base=d.bank.some(w=>(w.level==="A1"||w.level==="A2")&&!w.satzRara&&!tail.has(w.id));
+  const kept=w=>!d.satzB2&&!!w&&(!!w.satzRara||!!d.satzFora?.[w.id]||w.level==="B2"||w.level==="B1"&&base&&(!tail.has(w.id)||tail.get(w.id).includes(false))||w.level==="Expressão"&&(misses.get(w.id)||0)>=3);
   for(const row of Object.values(d.cards)){
     if(rests(row)||kept(bank.get(row.id)))continue;
     const record=row.card,w=bank.get(row.id);

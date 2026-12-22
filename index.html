@@ -362,27 +362,18 @@
   </section>
 
   <section id="view-template" class="view" hidden>
-   <header class="page-head"><p class="eyebrow" lang="de">Satzmuster</p><h1>Variar frases</h1><p class="lede">Veja o molde e fale três variações próprias, trocando o que está nas lacunas. Não entra no agendamento.</p></header>
-   <div class="panel tool-intro"><p class="tool-sample" lang="de">Ich hätte gern <span class="tool-gap">einen Kaffee</span>.</p><p class="muted">Troque o que está sublinhado e fale três variações suas.</p><div class="row between"><span id="templateCount" class="muted small-text"></span><button id="nextTemplate" class="primary" type="button">Sortear molde</button></div></div>
-   <div id="templateStage" hidden>
-    <div class="flash">
-     <div class="flash-meta"><span id="templateReg"></span></div>
-     <p id="templateText" class="prompt mold-big" lang="de"></p>
-     <p id="templateContext" class="muted"></p>
-    </div>
-    <div class="variations"><div id="variationDots" class="vdots"></div><p id="variationCount" class="muted"></p></div>
-    <div class="row center"><button id="markVariation" class="primary lg" type="button">Marcar variação falada</button><button id="showTemplateExample" class="lg" type="button">Mostrar frase do catálogo</button></div>
-    <div id="templateExample" class="panel soft example" hidden></div>
-   </div>
+   <header class="page-head"><p class="eyebrow" lang="de">Satzmuster</p><h1>Variar frases</h1><p class="lede">Pegue uma frase pronta e troque só a parte marcada. É o jeito mais rápido de transformar uma frase decorada em muitas.</p></header>
+   <div class="panel tool-intro"><p class="tool-sample" lang="de">Ich hätte gern <span class="tool-gap">einen Kaffee</span>.</p><p class="muted">Por exemplo: Ich hätte gern <b lang="de">ein Wasser</b>. O app confere se a frase continua certa.</p><div class="row between"><span id="templateCount" class="muted small-text"></span><button id="nextTemplate" class="primary" type="button">Começar com uma frase</button></div></div>
+   <div id="templateStage" class="panel" hidden></div>
   </section>
 
   <section id="view-activation" class="view" hidden>
-   <header class="page-head"><p class="eyebrow" lang="de">Aktivieren</p><h1>Falar de um tema</h1><p class="lede">Sorteie 10 frases já aprendidas de um tema, faça um monólogo livre e leve as frases ao tutor.</p></header>
+   <header class="page-head"><p class="eyebrow" lang="de">Aktivieren</p><h1>Falar de um tema</h1><p class="lede">Fale de 1 a 2 minutos sobre um tema, usando frases que você já aprendeu.</p></header>
    <div class="panel tool-intro"><p class="tool-steps"><b>10 frases</b> que você já aprendeu <span aria-hidden="true">→</span> <b>um monólogo</b> livre <span aria-hidden="true">→</span> <b>sua gravação</b> para o tutor</p><div class="row"><button id="startActivation" class="primary" type="button">Sortear 10 frases</button><button id="copyActivation" type="button" hidden>Copiar lista para o tutor</button></div></div>
    <div id="activationStage" class="panel" hidden>
     <h2 id="activationTheme"></h2>
     <p id="activationFrame" class="lede"></p>
-    <p class="notice">Use as frases como apoio. Recombine livremente; não recite um texto.</p>
+    <p class="muted">Use pelo menos cinco destas frases, mudando o que precisar para falar de você:</p>
     <div id="activationList" class="list"></div>
     <div class="divider"></div>
     <h3>Grave seu monólogo</h3>
@@ -392,7 +383,7 @@
   </section>
 
   <section id="view-exam" class="view" hidden>
-   <header class="page-head"><p class="eyebrow" lang="de">Prüfung</p><h1>Modo Prova</h1><p class="lede">Tarefas originais para praticar o formato. A autoavaliação aparece ao concluir.</p></header>
+   <header class="page-head"><p class="eyebrow" lang="de">Prüfung</p><h1>Modo Prova</h1><p class="lede">Simulados de B2 e da prova médica (FSP), com o tempo real. Abra uma tarefa, leia o enunciado e inicie o cronômetro. Deixe para quando estiver no B1 firme.</p></header>
    <div id="examList" class="exam-list"></div><div class="exam-pick" hidden><select id="examSelect" aria-label="Tarefa"></select><button id="loadExam" type="button">Abrir tarefa</button></div>
    <div id="examStage" class="panel" hidden>
     <p id="examMeta" class="label"></p>
@@ -597,6 +588,7 @@
 <script src="gramatica-frase.js"></script>
 <script src="corretor.js"></script>
 <script src="gramatica-correcao.js"></script>
+<script src="clareza.js"></script>
 <script src="gramatica-aula.js"></script>
 <script src="gramatica-trilha.js"></script>
 <script src="satzbau.js"></script>

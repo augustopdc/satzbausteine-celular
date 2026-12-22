@@ -38,6 +38,17 @@ function gbTracksFor(topicId) { return (gb.index || []).filter(x => x.n > 0 && g
 function gbLabel(x, withN = true) { return "Cap. " + x.kapitel + (x.titulo ? " · " + x.titulo : "") + (x.uebung > 1 ? " · Übung " + x.uebung : "") + (withN ? " · " + plural(x.n, "frase", "frases") : ""); }
 function gbMeta(id) { return (gb.index || []).find(x => x.id === id) || null; }
 
+/* O exemplo falado na abertura da faixa, que mostra o padrão da resposta. Sem as repetições que o Whisper inventa. */
+function gbExample(abertura) {
+  const m = String(abertura || "").match(/Beispiele?\b[\s.:]*(.*?)\s*Und jetzt/i);
+  if (!m) return [];
+  return m[1].split(/Beispiel\s*(?=\d)/i).map(x => {
+    const out = [];
+    for (const s of x.replace(/^[\s.:]*\d?[\s.:]+|^\d\s*/, "").match(/[^.!?]+[.!?]*/g) || []) if (s.trim() && !out.includes(s.trim())) out.push(s.trim());
+    return out.join(" ");
+  }).filter(Boolean);
+}
+
 /* Bloco na página do tópico: as faixas do livro deste tópico (carrega o índice na primeira vez). */
 function gbTopicBlock(topicId) {
   const box = h("section", {class: "gb-block"});
@@ -46,7 +57,7 @@ function gbTopicBlock(topicId) {
     if (!list.length) { box.hidden = true; return; }
     box.hidden = false;
     fill(box, h("h3", {class: "titled"}, h("span", {text: "Treino falado com o livro"})),
-      h("p", {class: "muted small-text", text: "Grammatik aktiv: o áudio diz uma frase, você responde em voz alta na pausa e ouve a resposta certa."}),
+      h("p", {class: "muted small-text", text: "Grammatik aktiv: você vê em português o que dizer, ouve a pergunta e responde em alemão."}),
       h("div", {class: "gb-tracks"}, ...list.map(x => h("button", {class: "gb-track", type: "button", onclick: () => gbOpen(x.id, {back: () => renderGrammarTopic(topicId)})},
         icon("mic", 16), h("span", {text: gbLabel(x)})))));
   };
@@ -117,9 +128,11 @@ function gbRender() {
     h("button", {type: "button", "aria-pressed": String(!gb.handsfree), onclick: () => { gb.handsfree = false; gbStop(); gb.phase = ""; gbRender(); }}, voice ? "Responder falando" : "Responder"),
     h("button", {type: "button", "aria-pressed": String(gb.handsfree), onclick: () => { gb.handsfree = true; gbStop(); gb.phase = ""; gbRender(); }}, "Mãos livres"));
   const progress = h("p", {class: "gb-count muted small-text", text: "Frase " + (gb.i + 1) + " de " + d.itens.length});
-  const showStim = gb.showText || gb.phase === "resposta" || gb.phase === "fim";
+  const showAnswer = gb.phase === "resposta" || gb.phase === "fim", showStim = gb.showText || showAnswer;
+  const ex = showAnswer ? [] : gbExample(d.abertura);
   const card = h("div", {class: "panel gb-card gb-" + (gb.phase || "pronto")},
-    h("div", {class: "gb-line"}, h("span", {class: "gb-tag", text: "Estímulo"}),
+    it.d ? h("div", {class: "gb-line gb-say"}, h("span", {class: "gb-tag", text: "Diga em alemão"}), h("p", {class: "gb-pt", text: it.d})) : null,
+    h("div", {class: "gb-line"}, h("span", {class: "gb-tag", text: "Você ouve"}),
       h("p", {class: "gb-de" + (showStim ? "" : " gb-hidden"), lang: "de", text: it.p.t})),
     gb.phase === "vez" ? h("div", {class: "gb-turn"}, h("p", {class: "gb-turn-title"}, icon(gb.clip ? "mic" : "speech", 18), gb.clip ? "Gravando: responda agora" : "Sua vez: responda em voz alta"),
       h("div", {class: "gb-bar"}, h("span", {id: "gbBar"})),
@@ -134,8 +147,8 @@ function gbRender() {
     gb.phase === "fim" && !gb.handsfree && !voice ? [h("button", {class: "small", type: "button", onclick: () => gbSelf(true)}, "Acertei"), h("button", {class: "small", type: "button", onclick: () => gbSelf(false)}, "Errei")] : null,
     gb.phase === "fim" ? h("button", {class: "small", type: "button", onclick: () => { gb.phase = ""; gb.heard = null; gb.res = null; gbStart(); }}, iconText("repeat", "Repetir")) : null,
     gb.phase && gb.handsfree ? h("button", {class: "small", type: "button", onclick: () => { gbStop(); gb.phase = ""; gbRender(); }}, iconText("pause", "Pausar")) : null,
-    h("label", {class: "gb-check small-text"}, h("input", {type: "checkbox", checked: gb.showText, onchange: e => { gb.showText = e.target.checked; gbRender(); }}), " Mostrar o estímulo escrito"));
-  fill(box, head, modes, progress, card, ctrls);
+    h("label", {class: "gb-check small-text"}, h("input", {type: "checkbox", checked: gb.showText, onchange: e => { gb.showText = e.target.checked; gbRender(); }}), " Mostrar a frase escrita"));
+  fill(box, head, modes, progress, ex.length ? h("p", {class: "gb-ex muted small-text"}, "Exemplo: ", h("span", {lang: "de", text: ex.join(" | ")})) : null, card, ctrls);
 }
 /* Um item: estímulo → sua vez (grava, se der) → resposta → (mãos livres: pausa para repetir e segue). */
 function gbStart() {
@@ -144,8 +157,13 @@ function gbStart() {
   gbRender();
   gbPlay(it.p, () => gbTurn(it));
 }
+/* “Ja, ich möchte Ja, ich möchte”: o mesmo trecho dito ou transcrito duas vezes conta uma vez só. */
+function gbOnce(text) {
+  const w = String(text || "").trim().split(/\s+/), k = w.length / 2;
+  return k >= 2 && Number.isInteger(k) && w.slice(0, k).every((x, i) => normWord(x) === normWord(w[k + i])) ? w.slice(0, k).join(" ") : String(text || "").trim();
+}
 async function gbTurn(it) {
-  const tk = gb.token, win = Math.max(3500, (it.r.e - it.r.s) * 2.2 + 1500);
+  const tk = gb.token, win = Math.max(3500, (it.r.e - it.r.s) * 2.2 + 1500) + (it.d ? 1500 : 0);
   gb.phase = "vez";
   const voice = !gb.handsfree && typeof speechAvailable === "function" && speechAvailable();
   if (voice) {
@@ -166,6 +184,7 @@ async function gbTurn(it) {
     let text = "";
     try { text = await transcribeBlob(blob, false); } catch (e) { text = ""; }
     if (tk !== gb.token) return;
+    text = gbOnce(text);
     const d = text ? diffLine(it.r.t, text) : null, ok = !!d && d.pct >= GB_OK;
     gb.heard = text || null;
     gb.res = {ok, heard: text};

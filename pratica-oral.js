@@ -195,7 +195,10 @@ function bubble(i, {hideText = false, pending = false} = {}) {
   el.append(h("span", {class: "bubble-name", text: name}));
   if (pending) {
     const help = scene.help || "tarefa";
-    el.append(h("p", {class: "bubble-task", text: help === "livre" ? "Sua vez: continue a conversa em alemão." : "Sua vez: " + (mine && !scene.swap ? task : "diga em alemão: “" + pt + "”")}));
+    el.append(h("p", {class: "bubble-task", text: help === "livre" ? "Sua vez: responda em alemão." : "Sua vez: " + (mine && !scene.swap ? task : "diga em alemão: “" + pt + "”")}));
+    if (help === "livre") el.append(h("button", {class: "quiet small reveal-text", type: "button", onclick: e => {
+      e.currentTarget.replaceWith(h("p", {class: "muted small-text", text: mine && !scene.swap ? task : "Diga: “" + pt + "”"}));
+    }}, "O que eu digo?"));
     if (help === "frase") el.append(h("p", {class: "bubble-hint", lang: "de", text: de}));
   } else {
     const text = h("p", {class: "bubble-de", lang: "de", text: de});
@@ -241,7 +244,7 @@ function setSceneControls(mode) {
   $("sceneSpeak").disabled = mode === "busy";
   $("sceneReveal").hidden = mode !== "turn";
   $("sceneGrade").hidden = mode !== "graded";
-  $("sceneStatus").textContent = mode === "listening" ? "Ouvindo…" : mode === "turn" ? "Fale a sua fala em voz alta e depois revele." : mode === "recording" ? "Gravando… fale a sua fala." : mode === "busy" ? "Transcrevendo…" : mode === "graded" ? "Saiu bem?" : "";
+  $("sceneStatus").textContent = mode === "listening" ? "Ouvindo…" : mode === "turn" ? scene.help === "frase" ? "Leia a frase em alemão em voz alta. Depois confira." : "Diga em alemão o que está pedido. Depois confira." : mode === "recording" ? "Gravando… fale a sua fala." : mode === "busy" ? "Transcrevendo…" : mode === "graded" ? "Saiu bem?" : "";
 }
 async function sceneSpeechCheck() {
   if (scene.mode === "recording" && scene.clip) { scene.clip.stop(); return; }

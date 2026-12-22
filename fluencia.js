@@ -273,7 +273,8 @@ function showSpeedCard() {
   setWidth($("speedBar"), speed.i / speed.list.length * 100);
   const meter = h("span");
   fill($("speedStage"),
-    h("div", {class: "prompt speed-prompt"}, ...situationNodes(card)),
+    h("div", {class: "prompt speed-prompt"}, ...situationNodes(card),
+      hasTag(card, "Pista", "Traducao") ? h("span", {class: "say-cue"}, h("span", {class: "say-label", text: "Diga"}), " ", card.traducao) : null),
     h("div", {class: "speed-clock"}, h("b", {id: "speedTimer", text: "0,0 s"}), h("div", {class: "track speed-meter", title: "Nível do microfone"}, meter)),
     h("p", {id: "speedStatus", class: "speed-status", text: "Diga a frase em voz alta assim que souber. O cronômetro para quando você começa a falar."}),
     h("div", {class: "row center"}, h("button", {class: "primary lg", type: "button", onclick: revealSpeed}, "Revelar ", h("kbd", null, "Espaço"))));

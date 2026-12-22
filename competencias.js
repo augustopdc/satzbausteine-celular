@@ -150,9 +150,9 @@ function compOpen(area=null) {
       }else{
         if(audio)stopAudio();
         const ok=compMatch(t,answer.value); save(+ok);
-        fill(dlg,head(ok?"Resposta reconhecida":"Sem correspondência"),h("p",{lang:"de",text:t.de}),note(t.q),
+        fill(dlg,head(ok?"Certo":"Ainda não"),h("p",{lang:"de",text:t.de}),note(t.q),
           note("Sua resposta · "+answer.value),note("Referência · "+t.key.split("|")[0]),
-          note(ok?"A resposta bate com uma forma prevista.":"Outras formulações podem ser válidas. O Satz só compara formas previstas."),
+          note(ok?"Isso mesmo.":"Compare com a referência. Outra forma também pode estar certa: na dúvida, pergunte ao tutor."),
           btn(week?"Continuar avaliação":"Voltar às competências",back,"primary"));
       }
     },"primary");

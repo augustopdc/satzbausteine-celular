@@ -1343,7 +1343,8 @@ function openConversaTopic(topic) {
     : topic.mission ? "Situação: " + convName(topic).toLowerCase() + " faz o outro papel. Fique atento: no meio aparece um imprevisto."
     : topic.patient ? "Você é o médico: cumprimente, apresente-se e faça a anamnese completa (queixa atual, vegetativa, antecedentes, medicamentos, alergias, hábitos, família, social). O paciente só conta o que você perguntar. Quando acabar, toque em “Terminar e ver erros”."
     : topic.script ? "Improviso da cena: a mesma situação, mas com detalhes diferentes. Ouça bem e se adapte."
-    : topic.role ? "Situação: você é o cliente/paciente; " + convName(topic).toLowerCase() + " faz o outro papel." : "";
+    : topic.role ? (SITU_TAREFAS[topic.id] ? "O que fazer: " + SITU_TAREFAS[topic.id] : "Você é o cliente ou paciente.") + (topic.luizStarts ? " Você começa." : "") + " Se travar, toque no + e em Dica."
+    : (topic.luizStarts ? "Comece com um oi e uma pergunta." : convName(topic) + " puxa o assunto. Responda com o que souber e conte um exemplo seu.") + " Se travar, toque no + e em Dica.";
   $("convShowText").checked = settings.convShowText !== false;
   $("convAutoSend").checked = !!settings.convAutoSend;
   $("convHandsFree").checked = !!settings.convHandsFree;

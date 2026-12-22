@@ -140,7 +140,7 @@ function aulaPhase(k) { return {entender: "Entender", ver: "Ver", produzir: "Pro
 /* Passo Falar: o drill do livro dentro da aula (4 frases seguidas da faixa, a partir de um ponto ao acaso). */
 function aulaSpeak(t, step) {
   const box = h("div", {class: "gb-embed"});
-  const intro = h("p", {class: "muted", text: "Do seu livro de gramática: ouça a frase, responda em voz alta na pausa e compare com a resposta."});
+  const intro = h("p", {class: "muted", text: "Do seu livro de gramática: leia o que dizer, ouça a frase e responda em alemão."});
   setTimeout(() => {
     if (step.started && gb.track === step.track.id) { gb.box = box; gbRender(); return; }
     step.started = true;
@@ -381,8 +381,8 @@ function aulaUse(t) {
   };
   return h("div", {class: "aula-step"},
     h("p", {class: "label", text: "Agora uma frase sua"}),
-    h("p", {class: "aula-pt", text: "Escreva uma frase sobre a sua vida, o trabalho ou a mudança usando: " + t.title.split(/[:(]/)[0].trim() + "."}),
-    ex ? h("p", {class: "muted small-text"}, "Exemplo: ", h("span", {lang: "de", text: ex[0]})) : null,
+    h("p", {class: "aula-pt", text: GRAM_USAR[t.id] || "Mude o exemplo para falar de você: troque a pessoa, o lugar ou o dia."}),
+    ex ? h("p", {class: "muted small-text"}, "Um exemplo desta regra: ", h("span", {lang: "de", text: ex[0]}), ex[1] ? " (" + ex[1] + ")" : "") : null,
     ...aulaInputRow(check, "Sua frase em alemão"),
     r ? h("div", {class: "aula-result " + (!r.typed ? "no" : r.lt.length ? "quase" : "ok")},
       r.typed ? [

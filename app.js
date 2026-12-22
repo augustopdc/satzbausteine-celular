@@ -2012,49 +2012,88 @@ async function shadowing() {
 }
 
 // ---------- Molde ----------
-function templateCards() { return cards.filter(c => tag(c, "Modus") === "Produktion" && c.molde.includes("___")); }
-function renderTemplateCount() { $("templateCount").textContent = templateCards().length.toLocaleString("pt-BR") + " moldes disponíveis"; }
+/* Variar frases: frase inteira do nível dele, uma parte marcada para trocar, conferida pelo molde e pelo corretor. */
+function templateFits(card, level = "A2") {
+  const levels = ["A1", "A2", "B1", "B2"], f = moldFillers(card);
+  return tag(card, "Modus") === "Produktion" && !isHiddenCard(card) && !isMenschenOnly(card)
+    && levels.includes(tag(card, "Niveau")) && levels.indexOf(tag(card, "Niveau")) <= levels.indexOf(level) && !!f && f.length === 1 && f[0].split(/\s+/).length <= 4
+    // A parte que troca é uma coisa, pessoa ou lugar: palavrinha fixa (dir, ob, gibt) não tem troca útil.
+    && !card.molde.startsWith("___") && f[0].split(/\s+/).some(w => /^\p{Lu}/u.test(w) && !/^(Sie|Ihnen|Ihre?[nmrs]?)$/.test(w))
+    && card.molde.replace("___", " ").split(/\s+/).filter(w => /\p{L}/u.test(w)).length >= 2 && !/[.!?]\s+\p{L}/u.test(card.frase);
+}
+function templateCards() { const level = convLevel() === "A1" ? "A2" : convLevel(); return cards.filter(c => templateFits(c, level)); }
+/* Uma variação: {ok, part} quando só a parte marcada mudou; senão, por quê. */
+function templateCheck(card, typed, used = []) {
+  const clean = t => String(t || "").trim().replace(/[.!?…]+$/, "").replace(/\s+/g, " ");
+  const low = t => clean(t).toLocaleLowerCase("de");
+  const [pre, post] = card.molde.split("___").map(low), text = clean(typed), t = text.toLocaleLowerCase("de");
+  if (!t) return {ok: false, why: "Escreva ou fale a frase inteira."};
+  if (!t.startsWith(pre) || !t.endsWith(post) || t.length < pre.length + post.length + 1) return {ok: false, why: "O resto da frase tem de ficar igual. Mude só a parte marcada."};
+  const part = text.slice(pre.length, text.length - post.length).trim();
+  if (!part) return {ok: false, why: "Falta a parte nova."};
+  if ([...moldFillers(card), ...used].some(x => low(x) === low(part))) return {ok: false, why: "Essa parte já apareceu. Tente outra."};
+  return {ok: true, part};
+}
+function renderTemplateCount() { $("templateCount").textContent = plural(templateCards().length, "frase", "frases") + " até o seu nível"; }
+let templateUsed = [], templateClip = null, templateNote = null;
 function nextTemplate() {
-  const eligible = templateCards();
-  if (!eligible.length) { setStatus("Ainda não há frases com molde no catálogo.", "error"); return; }
-  const alternatives = eligible.length > 1 ? eligible.filter(c => c.id !== templateCard?.id) : eligible;
+  const eligible = templateCards(), alternatives = eligible.length > 1 ? eligible.filter(c => c.id !== templateCard?.id) : eligible;
+  if (!eligible.length) { setStatus("Ainda não há frases com parte trocável no catálogo.", "error"); return; }
+  if (templateClip) templateClip.stop();
   templateCard = alternatives[Math.floor(Math.random() * alternatives.length)];
-  templateVariation = 0;
-  const {reg, text} = splitSituation(templateCard.situacao);
+  templateVariation = 0; templateUsed = []; templateNote = null;
   $("templateStage").hidden = false;
-  $("templateReg").replaceChildren(regChip(reg) || "");
-  $("templateText").replaceChildren(...moldNodes(templateCard.molde));
-  $("templateContext").textContent = text;
-  $("markVariation").disabled = false;
-  $("templateExample").hidden = true;
   renderVariations();
 }
 function renderVariations() {
-  $("variationDots").replaceChildren(...[0, 1, 2].map(i => h("span", {class: "vdot" + (i < templateVariation ? " on" : "")})));
-  $("variationCount").textContent = templateVariation + " de 3 variações faladas";
+  const c = templateCard, part = moldFillers(c)[0], [pre, post] = c.molde.split("___"), done = templateVariation >= 3;
+  const input = h("textarea", {id: "templateInput", lang: "de", rows: "2", spellcheck: "false", autocomplete: "off", placeholder: "A frase inteira em alemão, com outra parte"});
+  input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); markVariation(); } });
+  fill($("templateStage"),
+    h("p", {class: "label", text: "Troque só a parte marcada e diga a frase inteira"}),
+    h("p", {class: "prompt mold-big", lang: "de"}, pre, h("mark", {class: "aula-mark", text: part}), post),
+    h("p", {class: "muted", text: c.traducao}),
+    h("div", {class: "row"}, h("button", {class: "small", type: "button", onclick: () => speakCard(c)}, iconText("volume", "Ouvir"))),
+    ...templateUsed.map(x => h("p", {class: "example-de", lang: "de"}, "✓ " + x)),
+    done ? h("p", {class: "aula-status", text: "Três variações certas. Leia as três em voz alta e pegue outra frase."}) : input,
+    templateNote,
+    h("div", {class: "row"}, done ? h("button", {class: "primary", type: "button", onclick: nextTemplate}, "Outra frase")
+      : [h("button", {id: "markVariation", class: "primary", type: "button", onclick: markVariation}, "Conferir (" + (templateVariation + 1) + " de 3)"),
+        speechAvailable() ? h("button", {type: "button", class: templateClip ? "danger-solid" : "", onclick: templateVoice}, icon(templateClip ? "stop" : "mic", 18), templateClip ? "Parar" : "Falar") : null,
+        h("button", {class: "quiet small", type: "button", onclick: nextTemplate}, "Pular para outra frase")]));
 }
-function markVariation() {
-  if (!templateCard) return;
-  templateVariation = Math.min(3, templateVariation + 1);
+async function templateVoice() {
+  if (templateClip) { templateClip.stop(); return; }
+  stopAudio();
+  const card = templateCard, clip = await startClip(12000);
+  if (!clip) return;
+  templateClip = clip; renderVariations();
+  const blob = await clip.done;
+  templateClip = null;
+  if (card !== templateCard) return;
   renderVariations();
+  try { const text = await transcribeBlob(blob, false); if (card === templateCard && $("templateInput")) { $("templateInput").value = text; setStatus("Confira o que o app ouviu e aperte Conferir.", "info"); } }
+  catch (e) { setStatus("Não foi possível transcrever a fala: " + e.message, "error"); }
+}
+async function markVariation() {
+  const card = templateCard, input = $("templateInput");
+  if (!card || !input || $("markVariation").disabled) return;
+  const typed = input.value.trim(), r = templateCheck(card, typed, templateUsed.map(x => templateCheck(card, x).part));
+  const again = note => { templateNote = note; renderVariations(); $("templateInput").value = typed; $("templateInput").focus(); };
+  if (!r.ok) return again(h("p", {class: "aula-status", text: r.why}));
+  $("markVariation").disabled = true;
+  const errs = ((await ltCheck(typed)) || []).filter(m => m.cat !== "STYLE");
+  if (card !== templateCard) return;
+  if (errs.length) return again(h("div", {class: "aula-result quase"}, h("p", {class: "aula-status", text: "Quase: ajuste e confira de novo."}), ltList(typed, errs)));
+  templateUsed.push(typed); templateVariation++; templateNote = null;
   if (templateVariation === 3) {
-    $("markVariation").disabled = true;
-    profRecord("molde",templateCard.id,2,$("templateExample").hidden);
-    showTemplateExample("Três variações concluídas. Compare com a frase do catálogo ou sorteie outro molde.");
+    profRecord("molde", card.id, 2, false);
     progress.days[dateKey()] = Number(progress.days[dateKey()] || 0) + 1;
     saveProgress();
     renderHome();
   }
-}
-function showTemplateExample(lead) {
-  if (!templateCard) return;
-  const box = $("templateExample");
-  fill(box,
-    typeof lead === "string" ? h("p", {class: "muted", text: lead}) : null,
-    h("div", {class: "example-row"},
-      h("div", null, h("p", {class: "example-de", lang: "de", text: templateCard.frase}), h("p", {class: "muted", text: templateCard.traducao})),
-      h("button", {class: "icon-btn", title: "Ouvir", "aria-label": "Ouvir a frase", onclick: () => speakCard(templateCard)}, icon("volume"))));
-  box.hidden = false;
+  renderVariations();
+  $("templateInput")?.focus();
 }
 
 // ---------- Ativação ----------
@@ -2070,7 +2109,7 @@ function startActivation() {
   let theme;
   if (topics.length) { theme = topics[Math.floor(Math.random() * Math.min(5, topics.length))][0]; activationCards = shuffled(learned.filter(c => hasTag(c, "Thema", theme))).slice(0, 10); }
   else { activationCards = shuffled(learned).slice(0, 10); theme = "Alltag"; }
-  const frame = topics.length ? "Descreva uma situação desse tema, compare opções e explique como reagiria a uma pergunta ou problema." : "Imagine uma semana na Alemanha: reúna situações de moradia, trabalho, serviços e lazer em um monólogo livre.";
+  const frame = topics.length ? "Fale de 1 a 2 minutos: 1) conte uma situação que aconteceu com você; 2) diga do que gosta e do que não gosta; 3) diga o que quer fazer da próxima vez." : "Fale de 1 a 2 minutos: 1) onde você está e com quem; 2) o que faz de manhã, à tarde e à noite; 3) um problema que apareceu e como resolveu.";
   $("activationTheme").textContent = "Tema: " + (topics.length ? (THEME_NAMES[theme] || theme) : "uma semana na Alemanha");
   $("activationFrame").textContent = frame;
   $("activationList").replaceChildren(...activationCards.map(catalogItem));
@@ -3165,8 +3204,6 @@ function bindEvents() {
   $("heroExam").addEventListener("click", () => showView("exam"));
   $("planApply").addEventListener("click", () => { settings.newLimit = Math.min(100, planNumbers().need); saveSettings(); renderPlan(); renderHome(); setStatus("Frases novas por dia ajustadas para " + settings.newLimit + ".", "success"); });
   $("nextTemplate").addEventListener("click", nextTemplate);
-  $("markVariation").addEventListener("click", markVariation);
-  $("showTemplateExample").addEventListener("click", showTemplateExample);
   $("startActivation").addEventListener("click", startActivation);
   $("copyActivation").addEventListener("click", copyActivation);
   $("finishActivation").addEventListener("click", finishActivation);
