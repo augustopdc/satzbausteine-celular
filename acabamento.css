@@ -120,8 +120,11 @@ body[data-view="home"]:not(.focus):not(.reading-focus) main { max-width: none; p
   #view-home .route { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; }
   #view-home .route.muitas { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 8px; }
   #view-home .route-btn { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 10px; min-height: 0; padding: 10px 12px 14px; height: 100%; border-radius: 16px; }
-  #view-home .route-item:not(:last-child)::after { content: ""; position: absolute; left: 46px; right: -6px; top: 21px; bottom: auto; width: auto; height: 2px; border: 0; background: var(--line-strong); opacity: 1; border-radius: 2px; }
+  #view-home .route-item:not(:last-child)::after { content: ""; position: absolute; left: 46px; right: 0; top: 21px; bottom: auto; width: auto; height: 2px; border: 0; background: var(--line-strong); opacity: 1; border-radius: 2px; }
   #view-home .route-item.done:not(:last-child)::after { background: var(--accent); }
+  /* O traço nunca cruza a borda do quadro verde: o da etapa atual acaba dentro dele, o anterior para antes. */
+  #view-home .route-item.now:not(:last-child)::after { right: 12px; }
+  #view-home .route-item:has(+ .now)::after { right: 8px; }
   #view-home .route.muitas .route-item:nth-child(4n)::after { display: none; }
   #view-home .route-text { flex: none; width: 100%; gap: 3px; }
   #view-home .route-text b { font-size: var(--type-lead); letter-spacing: -.01em; }
