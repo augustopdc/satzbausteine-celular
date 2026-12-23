@@ -52,20 +52,36 @@
 .p-jan { fill: var(--c-jan); transition: fill 1.2s var(--ease-in-out); } .p-jan.on { fill: var(--c-luz); }
 .p-fundo { opacity: .8; } .p-fumo { fill: none; stroke: var(--c-neve); stroke-width: 6; stroke-linecap: round; opacity: .32; }
 
-/* ---------- Hoje: a cena ---------- */
-#view-home .hero { position: relative; display: block; border: 0; background: var(--surface); border-radius: 22px; box-shadow: 0 0 0 1px var(--line), var(--shadow); padding: 0; }
-.cena { position: absolute; inset: 0 0 auto; height: 384px; overflow: hidden; border-radius: 22px 22px 0 0; container-type: inline-size; isolation: isolate; }
+/* ---------- Hoje: a cena, de ponta a ponta (23/12/2026) ---------- */
+body[data-view="home"]:not(.focus):not(.reading-focus) main { max-width: none; padding: 0 0 2rem; }
+#view-home { --hc: clamp(440px, 60vh, 620px); }
+#view-home:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); }
+#view-home > * { width: min(1200px, 100% - 2 * clamp(16px, 3.4vw, 44px)); margin-inline: auto; }
+#view-home > :is(.home-head, .hero) { grid-area: 1 / 1; }
+#view-home .home-head { z-index: 3; align-self: start; align-items: flex-start; margin: 26px auto 0; color: var(--c-tinta); pointer-events: none; }
+#view-home .home-head > * { pointer-events: auto; }
+#view-home .home-hello h1 { margin: 0; font-size: var(--type-section); font-weight: 650; letter-spacing: -.02em; color: inherit; }
+#view-home :is(#homeGreeting, #homeSub) { margin: 0; color: var(--c-tinta-2); font-size: var(--type-small); }
+#view-home .home-day { display: flex; align-items: center; gap: 18px; }
+#view-home .day-pop { color: var(--ink); }
+.home-trip { margin: 0; color: var(--c-tinta-2); font-size: var(--type-small); }
+.home-trip b { color: var(--c-tinta); font-size: var(--type-lead); font-weight: 700; font-variant-numeric: tabular-nums; }
+#view-home .hero { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+#view-home .hero > :is(.hero-main, .hero-route) { width: min(1200px, 100% - 2 * clamp(16px, 3.4vw, 44px)); margin-inline: auto; }
+.cena { position: absolute; inset: 0 0 auto; height: var(--hc); overflow: hidden; container-type: inline-size; isolation: isolate; --hin: min(1200px, 100cqw - 2 * clamp(16px, 3.4vw, 44px)); }
+@media (min-width: 601px) { :is(.cena, .hz) { border-top-left-radius: 13px; } }
 .cena > * { position: absolute; }
 .ps-ceu { inset: 0; background: var(--c-ceu); }
 .ps-estrelas { fill: #fff; opacity: 0; }
 :root[data-hora="noite"] .ps-estrelas { opacity: .9; }
 :root[data-hora="tarde"] .ps-estrelas { opacity: .22; }
-.ps-astro { width: 46px; height: 46px; border-radius: 50%; right: 31%; top: 46px; background: var(--c-astro); box-shadow: 0 0 34px 12px var(--c-halo), 0 0 120px 46px var(--c-halo); }
-:root[data-hora="manha"] .ps-astro { top: 128px; right: 38%; }
-:root[data-hora="tarde"] .ps-astro { top: 156px; right: 36%; }
+.ps-astro { width: 46px; height: 46px; border-radius: 50%; right: 27%; top: 84px; background: var(--c-astro); box-shadow: 0 0 34px 12px var(--c-halo), 0 0 120px 46px var(--c-halo); }
+:root[data-hora="manha"] .ps-astro { top: 176px; right: 25%; }
+:root[data-hora="tarde"] .ps-astro { top: 186px; right: 24%; }
 :root[data-hora="noite"] .ps-astro { width: 34px; height: 34px; background: transparent; box-shadow: inset -9px -5px 0 0 var(--c-astro); filter: drop-shadow(0 0 14px var(--c-halo)); }
 .ps-bruma { inset: 40% 0 12%; background: linear-gradient(180deg, transparent, var(--c-bruma) 55%, transparent); }
-.cena > .ps:not(.ps-estrelas) { transition: transform .7s var(--ease-out); }
+/* A paisagem tem altura própria; o que sobra em cima é céu, onde fica o título. */
+.cena > .ps:not(.ps-estrelas) { height: min(100%, 400px); transition: transform .7s var(--ease-out); }
 .ps-linha { left: 0; right: 0; bottom: 0; height: 64px; z-index: 2; }
 .ps-via { position: absolute; left: 0; bottom: -18px; }
 .p-pedra { fill: var(--c-pedra); } .p-pedra-luz { fill: var(--c-pedra-luz); } .p-trilho { fill: var(--c-tinta); opacity: .45; }
@@ -77,11 +93,11 @@
 .ps-veu { inset: 0; background: var(--c-veu); z-index: 1; }
 :root[data-theme="dark"]:is([data-hora="dia"], [data-hora="manha"]) .cena { filter: brightness(.86) saturate(.95); }
 
-#view-home .hero-main { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: flex-start; gap: 1.1rem; min-height: 384px; padding: 34px clamp(22px, 3.4vw, 42px) 84px; color: var(--c-tinta); }
-#view-home .hero-main > * { max-width: min(500px, 56%); }
+#view-home .hero-main { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: flex-start; gap: 1.3rem; min-height: var(--hc); padding: clamp(128px, 19vh, 190px) 0 120px; color: var(--c-tinta); }
+#view-home .hero-main > * { max-width: min(560px, 54%); }
 #view-home .hero-top { display: block; }
 #view-home .hero-next .label { color: var(--c-tinta-2); font-size: var(--type-small); font-weight: 600; }
-#view-home #heroNext { color: inherit; font-size: clamp(1.7rem, 3vw, 2.35rem); font-weight: 720; letter-spacing: -.032em; line-height: 1.1; }
+#view-home #heroNext { color: inherit; font-size: clamp(2rem, 4.4vw, 3.6rem); font-weight: 720; letter-spacing: -.04em; line-height: 1.04; }
 #view-home :is(#heroEta, .hero-last, #heroShiftNote) { color: var(--c-tinta-2); font-size: var(--type-lead); }
 #view-home .hero-last { font-size: var(--type-small); font-weight: 600; margin-bottom: .35rem; }
 #view-home .hero-last svg { color: inherit; }
@@ -91,60 +107,88 @@
 @media (hover: hover) { :root:is([data-hora="noite"], [data-hora="tarde"]) #view-home .hero-actions .primary:hover { background: #ffd98d; border-color: #ffd98d; } }
 
 /* Roteiro: as paradas da viagem, na mesma ordem do trem. */
-#view-home .hero-route { position: relative; z-index: 1; display: block; background: var(--surface); border: 0; border-radius: 0 0 22px 22px; padding: 20px clamp(16px, 2.6vw, 32px) 18px; }
-.hero-route-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+#view-home .hero-route { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 16px; margin-top: -30px; padding: 20px clamp(14px, 2.2vw, 28px) 14px; background: var(--surface); border: 0; border-radius: 22px; box-shadow: 0 0 0 1px var(--line), 0 18px 40px -24px rgba(10, 30, 45, .45); }
+.hero-route-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; margin: 0 0 10px 10px; }
 #view-home .hero-route-head h3 { margin: 0; font-size: var(--type-lead); color: var(--ink); letter-spacing: -.015em; }
-.home-trip { margin: 0 0 0 auto; color: var(--ink-2); font-size: var(--type-small); }
-.home-trip b { color: var(--ink); font-size: var(--type-lead); font-weight: 700; font-variant-numeric: tabular-nums; }
-#view-home .hero-route-head .ring, #view-home .hero-route-head .ring > svg:first-child { width: 46px; height: 46px; }
-#view-home .hero-route-head .ring { order: -1; margin: 0; }
-#view-home .hero-route-head .ring-center b { font-size: .95rem; letter-spacing: -.02em; }
-#view-home .hero-route-head .ring-center span { display: none; }
+.home-min { margin: 0; color: var(--ink-3); font-size: var(--type-meta); font-variant-numeric: tabular-nums; }
+#view-home .hero-route-head .ring, #view-home .hero-route-head .ring > svg:first-child { width: 42px; height: 42px; }
+#view-home .hero-route-head .ring { margin: 0; }
+#view-home .hero-route-head .ring-center :is(b, span) { display: none; }
 #view-home .hero-route-head .ring-center svg { width: 18px; height: 18px; }
+#view-home .route { grid-column: 1 / -1; }
 @media (min-width: 601px) {
   #view-home .route { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; }
   #view-home .route.muitas { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 8px; }
-  #view-home .route-btn { flex-direction: column; align-items: flex-start; gap: 10px; min-height: 104px; padding: 10px 12px 12px; height: 100%; border-radius: 14px; }
+  #view-home .route-btn { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 10px; min-height: 0; padding: 10px 12px 14px; height: 100%; border-radius: 16px; }
   #view-home .route-item:not(:last-child)::after { content: ""; position: absolute; left: 46px; right: -6px; top: 21px; bottom: auto; width: auto; height: 2px; border: 0; background: var(--line-strong); opacity: 1; border-radius: 2px; }
   #view-home .route-item.done:not(:last-child)::after { background: var(--accent); }
   #view-home .route.muitas .route-item:nth-child(4n)::after { display: none; }
-  #view-home .route-text { flex: none; width: 100%; }
-  #view-home .route-meta { text-wrap: pretty; }
-  #view-home .route-time { margin-top: auto; }
+  #view-home .route-text { flex: none; width: 100%; gap: 3px; }
+  #view-home .route-text b { font-size: var(--type-lead); letter-spacing: -.01em; }
+  #view-home .route-meta { font-size: var(--type-small); text-wrap: pretty; }
+  #view-home .route-time { margin-top: -6px; font-size: var(--type-small); }
 }
 #view-home .route-item.now .route-btn { background: var(--accent-soft); }
 #view-home .route-item.now .route-mark { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 20%, transparent), inset 0 0 0 4px var(--surface), inset 0 0 0 12px var(--accent); }
 #view-home .route-item.now .route-time { background: none; padding: 0; }
-#view-home #profGuide { margin: 12px 0 0; border: 0; padding: 0; }
-#view-home #profGuide summary { min-height: 34px; display: flex; align-items: center; width: fit-content; }
-#view-home #profPause { margin: 4px 0 0 -10px; }
-#view-home .home-head { margin-bottom: 1.15rem; }
+#view-home #profGuide { margin: 8px 0 0 10px; border: 0; padding: 0; }
+#view-home #profGuide summary { min-height: 40px; display: flex; align-items: center; width: fit-content; }
+#view-home #profPause { grid-column: 2; margin: 8px 0 0; color: var(--ink-2); }
 
-/* Linhas que abrem embaixo do roteiro: a mesma peça das listas do app. */
-#view-home :is(.home-note, .progress-fold) { margin: 12px 0 0; padding: 0; border: 0; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
-#view-home :is(.home-note, .progress-fold) > summary { width: auto; min-height: 56px; display: flex; align-items: center; padding: 0 20px; color: var(--ink); font-size: var(--type-body); font-weight: 600; border-radius: 16px; }
-@media (hover: hover) { #view-home :is(.home-note, .progress-fold) > summary:hover { background: var(--surface-2); } }
-#view-home .progress-fold[open] { background: transparent; box-shadow: none; }
-#view-home .home-note > :not(summary) { margin: 0 16px 16px; }
+/* Embaixo do roteiro: a semana (uma casa por dia de estudo) e o recado. */
+.home-baixo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+@media (min-width: 900px) { .home-baixo:has(> .home-note:not([hidden])) { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+.home-baixo > .panel, .home-baixo .ps-note { margin: 0; border: 0; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+#view-home .home-note { margin: 0; display: grid; }
+#view-home .home-note[hidden] { display: none; }
+.home-week { display: grid; align-content: space-between; gap: 10px; padding: 20px 24px 0; overflow: hidden; }
+.hw-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.hw-head h2 { margin: 0; font-size: var(--type-lead); letter-spacing: -.015em; }
+.hw-head p { display: flex; align-items: center; gap: 16px; margin: 0; font-size: var(--type-small); }
+.hw-head b { font-size: var(--type-lead); font-variant-numeric: tabular-nums; }
+.hw-fogo { display: inline-flex; align-items: center; gap: 5px; color: var(--warn); font-weight: 600; }
+.hw-rua { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0 -24px; padding: 0 14px; list-style: none; }
+/* A rua: o chão corre de ponta a ponta do cartão, com os dias embaixo. */
+.hw-rua::before { content: ""; position: absolute; inset: auto 0 0; height: 34px; background: var(--surface-2); border-top: 2px solid var(--line-strong); }
+.hw-dia { position: relative; display: grid; grid-template-rows: minmax(116px, 1fr) auto 34px; justify-items: center; align-items: end; min-width: 0; }
+.hw-min { font-size: var(--type-caption); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hw-min { padding-bottom: 4px; }
+.hw-casa { display: grid; justify-items: center; width: 100%; }
+.hw-casa svg { display: block; width: 60px; max-width: 100%; }
+.hw-dia small { align-self: center; font-size: var(--type-meta); color: var(--ink-3); }
+.hw-hoje small { color: var(--accent-strong); font-weight: 700; }
+.hw-hoje .hw-casa:empty::after { content: ""; width: 36px; height: 40px; border: 2px dashed var(--line-strong); border-bottom: 0; border-radius: 6px 6px 0 0; }
+.home-baixo .ps-note { grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: 14px 16px; padding: 22px 24px; }
+.home-baixo .ps-note-ico { align-self: start; }
+.ps-note-ico { width: 48px; height: 48px; background: var(--accent-soft); color: var(--accent-strong); font: 600 1.375rem/1 var(--font-de); }
+.home-baixo .ps-note-teaser { font-size: var(--type-lead); line-height: 1.35; text-wrap: pretty; }
+.home-baixo .ps-note-act { grid-column: 2; margin: 0; }
+#view-home .progress-fold { margin-block: 16px 0; padding: 0; border: 0; border-radius: 16px; background: none; }
+#view-home .progress-fold > summary { min-height: 44px; display: flex; align-items: center; width: fit-content; padding: 0 10px; color: var(--ink-2); font-size: var(--type-small); font-weight: 600; border-radius: 10px; }
+@media (hover: hover) { #view-home .progress-fold > summary:hover { background: var(--surface-2); } }
 
-/* ---------- Faixa de cada área ---------- */
-.main-col { background-image: none; }
-.page-head.com-faixa { position: relative; isolation: isolate; min-height: 148px; margin-bottom: var(--s-5); padding: 26px clamp(18px, 3vw, 34px); display: flex; flex-direction: column; justify-content: center; border-radius: 22px; color: var(--c-tinta); }
+/* Listas longas: o que está fora da tela não é calculado até chegar perto. */
+#catalogList > *, #coverageContent > .panel, #convSetup .ct-card { content-visibility: auto; contain-intrinsic-size: auto 150px; }
+
+/* ---------- Topo de cada área, de ponta a ponta (23/12/2026) ---------- */
+.page-head.com-faixa { position: relative; isolation: isolate; min-height: 196px; margin-bottom: 22px; padding: 4px 0 58px; display: flex; flex-direction: column; justify-content: center; color: var(--c-tinta); }
 .page-head.com-faixa :is(h1, .eyebrow, .label, .lede, .help-toggle) { color: inherit; }
+.page-head.com-faixa h1 { font-size: clamp(1.9rem, 3.3vw, 2.6rem); font-weight: 720; letter-spacing: -.038em; line-height: 1.08; }
 .page-head.com-faixa .eyebrow { opacity: .86; }
 .page-head.com-faixa .lede { max-width: 56ch; font-size: var(--type-small); margin: .5rem 0 0; }
+.page-head.com-faixa .hz-linha { margin: 8px 0 0; max-width: 60%; font-size: var(--type-lead); color: var(--c-tinta-2); }
 .page-head.com-faixa > :not(.hz) { max-width: 100%; }
 .page-head.com-faixa .title-row { width: 100%; }
 @media (hover: hover) { .page-head.com-faixa .help-toggle:hover { background: color-mix(in srgb, var(--c-tinta) 14%, transparent); } }
-.hz { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; }
+.hz { position: absolute; top: calc(-1 * var(--hz-t, 0px)); left: calc(-1 * var(--hz-l, 0px)); right: calc(-1 * var(--hz-r, 0px)); bottom: 0; z-index: -1; overflow: hidden; }
 .hz > * { position: absolute; }
 .hz .ps-estrelas { inset: 0; width: 100%; height: 100%; }
-.hz-chao { right: 0; bottom: 0; width: 100%; height: 100%; overflow: visible; -webkit-mask-image: linear-gradient(270deg, #000 350px, transparent 610px); mask-image: linear-gradient(270deg, #000 350px, transparent 610px); }
-:root[data-theme="dark"]:is([data-hora="dia"], [data-hora="manha"]) .hz { filter: brightness(.82) saturate(.92); }
+.hz .ps-astro { top: 30px; right: 42%; }
+/* A altura manda: o desenho encosta à direita e o fundo continua espelhado para a esquerda em janela larga. */
+.hz-chao { right: -60px; bottom: 0; width: auto; height: 100%; aspect-ratio: 1600 / 380; overflow: visible; }
+.hz-colina { left: -4px; bottom: -1px; width: calc(100% + 8px); height: 34px; fill: var(--bg); }
+:root[data-theme="dark"]:is([data-hora="dia"], [data-hora="manha"]) .hz > :not(.hz-colina) { filter: brightness(.88) saturate(1.1); }
 .hz .ps-veu { z-index: auto; }
-:root[data-hora="tarde"] .hz .ps-ceu { background: linear-gradient(180deg, #2b3562 0%, #69507f 46%, #b2647a 84%, #d98a70 100%); }
-/* O conteúdo acompanha a largura da faixa; só o que se lê ou escreve em linha corrida fica mais estreito. */
-:is(#view-practice, #view-escrita, #view-artigos, #view-minhas, #view-settings, #view-template, #view-activation, #view-exam) > :not(.page-head) { max-width: none; }
 body:not(.focus) #view-practice .session { max-width: 860px; margin-inline: auto; }
 
 /* ---------- Barra de cima e busca ---------- */
@@ -209,7 +253,6 @@ details:not(.filters-box, .gram-family, .ms-all, .rd-more, .rd-recall, .ce-ficha
 @media (prefers-reduced-motion: reduce) { details > summary::after { transition: none !important; } }
 @media (pointer: coarse) { details:not(.filters-box, .gram-family, .ms-all, .rd-more, .rd-recall, .ce-ficha, .foco-others, .conv-more, .rd-acts-more, .rd-cap-menu) > summary { min-height: 44px; align-content: center; } .rd-recall > summary::after { position: static; } }
 #view-menschen .ms-rule-ask > summary::after { margin-left: auto; }
-#view-home :is(.home-note, .progress-fold) > summary::after { margin-left: auto; }
 .primary:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(6, 50, 45, .22), 0 8px 18px -10px color-mix(in srgb, var(--accent) 75%, transparent); }
 .panel { box-shadow: var(--shadow-sm); }
 @media (hover: hover) and (pointer: fine) {
@@ -244,19 +287,28 @@ details:not(.filters-box, .gram-family, .ms-all, .rd-more, .rd-recall, .ce-ficha
 }
 
 /* ---------- Celular e tablet ---------- */
-@media (max-width: 760px) { #view-home .hero-main > * { max-width: 100%; } }
+@media (max-width: 760px) { #view-home .hero-main > * { max-width: 100%; } .page-head.com-faixa .hz-linha { max-width: 100%; } }
 @media (max-width: 600px) {
-  .page-head.com-faixa { min-height: 116px; padding: 18px; border-radius: 18px; margin-bottom: var(--s-4); }
-  .hz-chao { opacity: .85; }
-  .cena { height: 400px; }
-  #view-home .hero-main { min-height: 400px; padding: 22px 18px 176px; gap: .9rem; }
-  .ps-astro { right: 16%; top: 118px; }
-  .cena > .ps:not(.ps-estrelas) { height: 78%; }
+  .page-head.com-faixa { min-height: 128px; padding: 6px 0 40px; margin-bottom: 14px; }
+  .page-head.com-faixa .hz-linha { font-size: var(--type-body); }
+  .hz-colina { height: 24px; }
+  .hz-chao { opacity: .5; }
+  .hz .ps-astro { top: 26px; right: 12%; }
+  #view-home { --hc: 470px; }
+  #view-home .home-head { margin-top: 16px; }
+  #view-home .home-day { width: 100%; justify-content: space-between; }
+  #view-home .hero-main { padding: 150px 0 176px; gap: .9rem; }
+  #view-home .hero-route { margin-top: -22px; padding: 14px 10px 8px; }
+  .cena > .ps:not(.ps-estrelas) { height: 66%; }
+  .cena .ps-astro { right: 12%; top: 128px; }
   .ps-veu { background: var(--c-veu-cel); }
-  .ps-trem { scale: .8; transform-origin: 0 100%; }
+  .ps-trem { scale: .8; transform-origin: 50% 100%; }
+  .home-week { padding: 16px 16px 0; }
+  .hw-rua { margin: 0 -16px; padding: 0 6px; }
+  .home-baixo .ps-note { padding: 18px 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .cena * { transition: none !important; } }
-@media (prefers-contrast: more) { .hz { display: none; } .page-head.com-faixa { color: var(--ink); padding-inline: 0; } }
+@media (prefers-contrast: more) { .hz { display: none; } .page-head.com-faixa { color: var(--ink); } }
 
 /* Aula falada (conversa-guia.js) */
 .guia-partes { display: flex; gap: var(--s-2); margin: 0 0 var(--s-3); padding: 0; list-style: none; }
@@ -362,12 +414,10 @@ details:not(.filters-box, .gram-family, .ms-all, .rd-more, .rd-recall, .ce-ficha
   min-height: 46px; padding-inline: 20px; border-radius: var(--radius);
 }
 
-/* Aula e Satzbau. Preservar a ajuda do cabeçalho durante a prática. */
-#view-grammar:has(#grammarDetail:not([hidden]) .aula-step) .page-head {
-  min-height: 0; margin-bottom: 12px; padding: 12px 20px; border-radius: var(--radius);
-}
-#view-grammar:has(#grammarDetail:not([hidden]) .aula-step) .page-head .eyebrow { display: none; }
-#view-grammar:has(#grammarDetail:not([hidden]) .aula-step) .page-head h1 { font-size: 19px; }
+/* Tópico, aula e Satzbau: o topo encolhe para uma linha e o conteúdo manda. A ajuda do cabeçalho continua. */
+#view-grammar:has(#grammarDetail:not([hidden]) :is(.aula-step, .topico-head)) .page-head { min-height: 0; margin-bottom: 14px; padding: 0 0 14px; }
+#view-grammar:has(#grammarDetail:not([hidden]) :is(.aula-step, .topico-head)) .page-head :is(.eyebrow, .hz-linha, .hz-colina, .ps-astro) { display: none; }
+#view-grammar:has(#grammarDetail:not([hidden]) :is(.aula-step, .topico-head)) .page-head h1 { font-size: 19px; letter-spacing: -.02em; }
 #grammarDetail:has(.aula-step) { max-width: 820px; margin-inline: auto; padding: clamp(16px, 2.5vw, 30px); }
 #grammarDetail .aula-step { min-width: 0; gap: 14px; }
 #grammarDetail .aula-step > * { min-width: 0; }
@@ -442,9 +492,6 @@ details:not(.filters-box, .gram-family, .ms-all, .rd-more, .rd-recall, .ce-ficha
 /* ---------- Gramática: página do tópico e lista (23/12/2026) ----------
    Uma coluna de leitura, partes na ordem em que se aprende, um fundo só: o destaque é da frase, não da caixa. */
 #grammarDetail:has(> .topico) { max-width: 900px; margin-inline: auto; padding: clamp(18px, 3.2vw, 44px); border-radius: var(--radius-lg); }
-#view-grammar:has(#grammarDetail:not([hidden]) > .topico) .page-head { min-height: 0; margin-bottom: 12px; padding: 12px 20px; border-radius: var(--radius); }
-#view-grammar:has(#grammarDetail:not([hidden]) > .topico) .page-head .eyebrow { display: none; }
-#view-grammar:has(#grammarDetail:not([hidden]) > .topico) .page-head h1 { font-size: 19px; }
 .topico-head { display: grid; gap: 12px; justify-items: start; }
 .topico-head > .quiet { margin-left: -12px; color: var(--ink-2); }
 .topico-head h2 { margin: 0; font-size: clamp(26px, 3.2vw, 38px); line-height: 1.12; letter-spacing: -.04em; text-wrap: balance; }

@@ -51,7 +51,18 @@ function touchSchedule() {
   schedule().updatedAt = Date.now();
   saveProgress();
 }
-function shiftKey(key, days) { const d = new Date(key + "T12:00:00"); d.setDate(d.getDate() + days); return dateKey(d); }
+/* O plano soma dia por dia até o B2 (centenas de dias, várias vezes): o vizinho de cada dia fica guardado. */
+const shiftKept = new Map();
+function shiftKey(key, days) {
+  const id = key + days, kept = shiftKept.get(id);
+  if (kept) return kept;
+  const d = new Date(key + "T12:00:00");
+  d.setDate(d.getDate() + days);
+  if (shiftKept.size > 6000) shiftKept.clear();
+  const next = dateKey(d);
+  shiftKept.set(id, next);
+  return next;
+}
 
 // ---------- Tipo de cada dia ----------
 /* Tipo pela escala (padrão semanal ou ciclo) sem as marcações manuais. */

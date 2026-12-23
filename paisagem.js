@@ -13,7 +13,9 @@ function paisagemEstacao(month) { return month === 11 || month < 2 ? "inverno" :
 function paisagemTrem(items) {
   if (!items.length) return 8;
   const i = items.findIndex(x => !x.done && !x.optional), k = i >= 0 ? i : items.findIndex(x => !x.done);
-  return k < 0 ? 94 : Math.round((k + .5) / items.length * 1000) / 10;
+  // Mais de seis etapas: o roteiro vira duas fileiras de quatro, e o trem para na coluna certa.
+  const n = items.length > 6 ? 4 : items.length;
+  return k < 0 ? 94 : Math.round((k % n + .5) / n * 1000) / 10;
 }
 /* Sorteio com semente: a cidade é sempre a mesma. */
 function paisagemSorte(seed) { let s = seed; return () => (s = s * 16807 % 2147483647) / 2147483647; }
@@ -128,12 +130,17 @@ function paisagemNeve(box) {
   if (!on) { cancelAnimationFrame(paisagem.raf); paisagem.raf = 0; if (reducedMotion()) c.getContext("2d").clearRect(0, 0, c.width, c.height); return; }
   if (paisagem.raf) return;
   if (!paisagem.flakes) paisagem.flakes = Array.from({length: 70}, () => ({x: Math.random(), y: Math.random(), z: .35 + Math.random() * .65, p: Math.random() * 6.28}));
+  // O tamanho vem de um ResizeObserver: medir a cada quadro obrigaria a página a se recalcular.
+  if (!paisagem.size) {
+    paisagem.size = {w: c.clientWidth, h: c.clientHeight};
+    if (typeof ResizeObserver === "function") new ResizeObserver(es => { const b = es[es.length - 1].contentRect; paisagem.size = {w: Math.round(b.width), h: Math.round(b.height)}; }).observe(c);
+  }
   const ctx = c.getContext("2d"); let last = 0;
   const step = t => {
     paisagem.raf = requestAnimationFrame(step);
     if (t - last < 32) return;
     const dt = Math.min(80, t - last) / 1000; last = t;
-    const w = c.clientWidth, hh = c.clientHeight;
+    const {w, h: hh} = paisagem.size;
     if (!w) return;
     if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; }
     ctx.clearRect(0, 0, w, hh); ctx.fillStyle = "#fff";
@@ -159,33 +166,80 @@ function paisagemHoje(items, now = new Date()) {
   // Na primeira vez o trem entra pela esquerda; depois anda da etapa anterior para a próxima.
   if (paisagem.x === null && !reducedMotion()) { trem.style.transform = "translate3d(-30cqw,0,0)"; void trem.offsetWidth; }
   paisagem.x = x;
-  trem.style.transform = "translate3d(calc(" + x + "cqw - 100%),0,0)";
+  // A coluna da etapa fica dentro da largura do roteiro (--hin), e não da cena inteira.
+  trem.style.transform = "translate3d(calc((100cqw - var(--hin)) / 2 + var(--hin) * " + (x / 100).toFixed(4) + " - 50%),0,0)";
   const lit = items.length ? Math.round(28 + done / items.length * 72) : 28;
   if (lit !== paisagem.lit) { paisagem.lit = lit; box.querySelectorAll(".p-jan").forEach(j => j.classList.toggle("on", Number(j.dataset.n) < lit)); }
 }
-/* Faixa no alto das outras telas: cada lugar do app é um lugar da viagem (montanha, cidade, bosque, vale). Uma faixa só,
-   que muda para o cabeçalho da tela aberta; na mesma área ela fica parada (data-mesma-area) e só o conteúdo troca. */
+/* Topo das outras telas, de ponta a ponta: cada lugar do app é um lugar da viagem (montanha, cidade, bosque, vale) e termina numa
+   colina da cor da página, onde o conteúdo começa. Uma faixa só, que muda para o cabeçalho da tela aberta; dentro da mesma área
+   a paisagem anda um pouco de lado. As medidas (--hz-*) vêm de um ResizeObserver, sem forçar o cálculo da página. */
 const HORIZONTES = {
-  treinar: ["860 96 740 330", () => paisagemAlpes() + paisagemColinas() + paisagemPinheiros(31, 11, 700, 1590, 424, .9, 1.7)],
-  falar: ["940 44 660 372", () => paisagemAlpes() + paisagemColinas() + paisagemCidade() + paisagemPinheiros(5, 4, 560, 740, 400, .9, 1.4)],
-  ler: ["900 130 700 300", () => paisagemColinas() + paisagemPinheiros(17, 16, 480, 1600, 356, .8, 1.3) + paisagemPinheiros(29, 12, 640, 1600, 428, 1.9, 3.1)],
-  eu: ["900 90 700 330", () => paisagemAlpes() + paisagemColinas() + paisagemPinheiros(41, 4, 1330, 1580, 420, 1, 1.9)]
+  treinar: () => paisagemPinheiros(31, 11, 760, 1590, 424, .9, 1.7) + paisagemPinheiros(13, 4, 20, 300, 440, .8, 1.3),
+  falar: () => paisagemCidade() + `<path class="p-chao" d="M-3200 470 C-1900 424 -700 446 0 404 C260 384 480 404 760 390 S1240 386 1602 396 V484 H-3200Z"/>` + paisagemPinheiros(5, 5, 480, 745, 412, .8, 1.3),
+  ler: () => paisagemPinheiros(17, 20, 380, 1600, 366, .8, 1.3) + paisagemPinheiros(29, 12, 700, 1600, 438, 1.9, 3.1),
+  eu: () => paisagemPinheiros(41, 5, 1240, 1580, 420, 1, 1.9) + paisagemPinheiros(3, 3, 40, 240, 434, .8, 1.2)
 };
-const horizonte = {el: null, hub: ""};
+/* Uma linha viva por tela, no lugar de um título sozinho. Erro ou nada a dizer = sem linha. */
+const HORIZONTE_LINHA = {
+  practice: () => { const l = todayLoad(), due = l.dueProd + l.dueListen; return due || l.fresh ? [due ? plural(due, "revisão", "revisões") : "", l.fresh ? plural(l.fresh, "frase nova", "frases novas") : ""].filter(Boolean).join(" e ") + " para hoje" : "Cartões em dia"; },
+  grammar: () => { const ids = trilhaIds(), path = gramData().path || {}, n = ids.filter(id => path[id]).length; return n ? n + " de " + ids.length + " tópicos vistos" : ids.length + " tópicos, do básico ao avançado"; },
+  artigos: () => { const n = Object.keys((progress.practice.artigos || {}).items || {}).length; return n ? plural(n, "substantivo praticado", "substantivos praticados") : ""; },
+  conversa: () => { const t = (progress.practice.conversa || {}).tempo || {}, ms = horizonteSemana(k => t[k]); return ms >= 6e4 ? hojeTempo(Math.round(ms / 6e4)) + " de conversa nos últimos 7 dias" : "Fale alemão no seu ritmo"; },
+  scenes: () => "Você faz um papel, o app faz o outro",
+  reading: () => { const ms = horizonteSemana(k => hojeReadMs(k)); return ms >= 6e4 ? hojeTempo(Math.round(ms / 6e4)) + " de leitura nos últimos 7 dias" : ""; },
+  escrita: () => { const n = escritaTexts().length; return n ? plural(n, "texto escrito", "textos escritos") : "Três frases por dia já contam"; },
+  menschen: () => { const l = msLessonData(msCurrent()), p = l.passos || []; return "Lektion " + l.n + ", " + p.filter(x => msPassoDone(l.n, x.id)).length + " de " + p.length + " passos feitos"; },
+  minhas: () => { const n = mineCards().length; return n ? plural(n, "frase sua no treino", "frases suas no treino") : ""; },
+  plan: () => { const end = intensiveLocal?.prazo?.end, n = end ? daysUntil(end) : 0; return n > 0 ? plural(n, "dia", "dias") + " para a Alemanha" : ""; }
+};
+function horizonteSemana(get) {
+  const d = new Date(); let sum = 0;
+  for (let i = 0; i < 7; i++, d.setDate(d.getDate() - 1)) sum += Number(get(dateKey(d))) || 0;
+  return sum;
+}
+const horizonte = {el: null, els: {}, hub: "", ro: null, x: 0};
+function horizonteMede() {
+  const el = horizonte.el, head = el && el.parentNode, col = document.querySelector(".main-col");
+  if (!head || !col || !head.isConnected) return;
+  const c = col.getBoundingClientRect(), b = head.getBoundingClientRect();
+  if (!b.width) return;
+  for (const [k, v] of [["l", b.left - c.left], ["r", c.right - b.right], ["t", b.top - c.top]]) {
+    const px = Math.max(0, Math.round(v)) + "px";
+    if (el.dataset[k] !== px) { el.dataset[k] = px; el.style.setProperty("--hz-" + k, px); }
+  }
+}
 function horizonteSync(hub, view) {
   const now = new Date(), root = document.documentElement;
   root.dataset.hora = paisagemHora(now.getHours()); root.dataset.estacao = paisagemEstacao(now.getMonth());
-  const head = HORIZONTES[hub] && $("view-" + view)?.querySelector(":scope > .page-head");
-  if (horizonte.hub === hub) root.dataset.mesmaArea = "1"; else delete root.dataset.mesmaArea;
+  const head = HORIZONTES[hub] && $("view-" + view)?.querySelector(":scope > .page-head"), same = horizonte.hub === hub;
+  if (same) root.dataset.mesmaArea = "1"; else delete root.dataset.mesmaArea;
   horizonte.hub = hub;
   if (!head) return;
-  if (!horizonte.el) horizonte.el = h("div", {class: "hz", "aria-hidden": "true"});
-  if (horizonte.el.dataset.de !== hub) {
-    const [box, draw] = HORIZONTES[hub];
-    horizonte.el.dataset.de = hub;
-    horizonte.el.innerHTML = '<div class="ps-ceu"></div><svg class="ps-estrelas" viewBox="0 0 1600 460" preserveAspectRatio="xMidYMin slice">' + paisagemEstrelas() + '</svg><div class="ps-veu"></div><svg class="hz-chao" viewBox="' + box + '" preserveAspectRatio="xMaxYMax meet">' + draw() + "</svg>";
-    horizonte.el.querySelectorAll(".p-jan").forEach(j => j.classList.toggle("on", Number(j.dataset.n) < 45));
+  // Uma faixa pronta por área: trocar de área só põe a outra no lugar.
+  let el = horizonte.els[hub];
+  if (!el) {
+    el = horizonte.els[hub] = h("div", {class: "hz", "aria-hidden": "true"});
+    const g = "hzFundo-" + hub;
+    el.innerHTML = '<div class="ps-ceu"></div><svg class="ps-estrelas" viewBox="0 0 1600 460" preserveAspectRatio="xMidYMin slice">' + paisagemEstrelas() + '</svg><div class="ps-astro"></div><svg class="hz-chao" viewBox="0 100 1600 380" preserveAspectRatio="xMaxYMax meet"><g id="' + g + '">' + paisagemAlpes() + paisagemColinas() + '<rect class="p-col-2" x="0" y="455" width="1602" height="30"/></g><use href="#' + g + '" transform="scale(-1 1)"/><use href="#' + g + '" transform="translate(-3200 0)"/>' + HORIZONTES[hub]() + '</svg><div class="ps-veu"></div><svg class="hz-colina" viewBox="0 0 1200 40" preserveAspectRatio="none"><path d="M0 22 C180 2 360 6 560 20 S960 40 1200 14 V41 H0Z"/></svg>';
+    el.querySelectorAll(".p-jan").forEach(j => j.classList.toggle("on", Number(j.dataset.n) < 45));
   }
+  if (!horizonte.ro && typeof ResizeObserver === "function") { horizonte.ro = new ResizeObserver(horizonteMede); horizonte.ro.observe(document.querySelector(".main-col")); }
+  if (horizonte.el && horizonte.el !== el) { if (horizonte.ro && horizonte.el.parentNode) horizonte.ro.unobserve(horizonte.el.parentNode); horizonte.el.remove(); }
+  horizonte.el = el;
   head.classList.add("com-faixa");
-  if (horizonte.el.parentNode !== head) head.prepend(horizonte.el);
+  if (el.parentNode !== head) {
+    if (horizonte.ro && el.parentNode) horizonte.ro.unobserve(el.parentNode);
+    head.prepend(el);
+    if (horizonte.ro) horizonte.ro.observe(head);
+    // Dentro da mesma área, a paisagem desliza até o ponto da tela nova.
+    const i = Math.max(0, hubViews(hub).indexOf(view)), x = -(i % 5) * 14, chao = el.querySelector(".hz-chao");
+    if (same && x !== horizonte.x && !reducedMotion() && !root.classList.contains("nav-by-key")) chao.animate([{transform: "translate3d(" + horizonte.x + "px,0,0)"}, {transform: "translate3d(" + x + "px,0,0)"}], {duration: 700, easing: "cubic-bezier(.23, 1, .32, 1)"});
+    chao.style.transform = "translate3d(" + x + "px,0,0)";
+    horizonte.x = x;
+  }
+  let line = head.querySelector(".hz-linha"), text = "";
+  try { text = HORIZONTE_LINHA[view] ? HORIZONTE_LINHA[view]() : ""; } catch (e) { text = ""; }
+  if (!line && text) { line = h("p", {class: "hz-linha"}); (head.querySelector(".title-row") || head.querySelector("h1")).after(line); }
+  if (line) { line.textContent = text; line.hidden = !text; }
 }

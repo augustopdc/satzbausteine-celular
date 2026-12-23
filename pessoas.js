@@ -341,7 +341,7 @@ function pessoaNoteNode(note) {
   if (!note) return null;
   const ok = !!(conv.status ? conv.status.installed : convAvailable());
   return h("section", {class: "panel ps-note", "aria-label": "Recado de " + note.p.name},
-    h("span", {class: "ps-note-ico", "aria-hidden": "true"}, icon("speech", 20)),
+    h("span", {class: "ps-note-ico", "aria-hidden": "true", text: note.p.name.replace(/^(Dr\.|Dra\.|Frau|Herr)\s+/, "").charAt(0)}),
     h("div", {class: "ps-note-text"},
       h("p", {class: "label", text: "Recado de " + note.p.name + " · Cap. " + note.ep.ep + " de " + note.p.arc.length}),
       h("p", {class: "ps-note-teaser", text: note.ep.teaserPt}),

@@ -108,8 +108,7 @@ function updateNav(view) {
   navPillTrack();
   updateSidebarStatus(view);
   updateSidebarNow(view);
-  titleWatch(view);
-  // Luz atmosférica por lugar (style.css, bloco “Visual de assinatura”, etapa 5).
+  if (navLater) navLater.jobs.push(() => titleWatch(view)); else titleWatch(view);
   const root = document.documentElement;
   root.dataset.hub = hub; root.dataset.view = view;
   if (typeof horizonteSync === "function") horizonteSync(hub, view);
@@ -123,11 +122,24 @@ function updateNav(view) {
 
 /* Lugar aceso e grupo aberto no menu. No PC, Configurações mora só na engrenagem do rodapé: o lugar Eu não acende nem abre
    (no celular continua dentro de Eu). Lugar recolhido pelo clique (nav.collapsed) continua aceso, com o grupo fechado. */
+/* showView: navAntes mede o menu com a página ainda parada; navDepois faz de uma vez, no fim, tudo o que precisa medir. */
+let navLater = null;
+function navRailGlides(rail) { return !!rail && !navPhone() && !reducedMotion() && !rail.closest(".nav-keyboard") && document.visibilityState === "visible" && document.hasFocus(); }
+function navAntes() {
+  const rail = navPillEl();
+  navLater = {jobs: [], before: navRailGlides(rail) ? [...rail.querySelectorAll(".nav-hub")].map(b => b.getBoundingClientRect().top) : null};
+}
+function navDepois() {
+  const jobs = navLater ? navLater.jobs : [];
+  navLater = null;
+  window.scrollTo({top: 0});
+  jobs.forEach(f => f());
+}
 function navSyncGroups(hub, view) {
   const rail = navPillEl();
-  const glide = rail && !navPhone() && !reducedMotion() && !rail.closest(".nav-keyboard") && document.visibilityState === "visible" && document.hasFocus();
+  const glide = navRailGlides(rail);
   const hubs = glide ? [...rail.querySelectorAll(".nav-hub")] : [];
-  const before = hubs.map(b => b.getBoundingClientRect().top);
+  const before = navLater && navLater.before || hubs.map(b => b.getBoundingClientRect().top);
   const gearOnly = view === "settings" && !navPhone();
   all(".nav-hub").forEach(b => {
     const on = !gearOnly && b.dataset.hub === hub, many = hubViews(b.dataset.hub).length > 1;
@@ -140,7 +152,10 @@ function navSyncGroups(hub, view) {
     g.inert = !open;
     g.classList.toggle("open", open);
   });
-  // A posição final já está no layout. Deslocar só os botões que mudaram de linha.
+  if (navLater) navLater.jobs.push(() => navFly(hubs, before)); else navFly(hubs, before);
+}
+/* A posição final já está no layout. Deslocar só os botões que mudaram de linha. */
+function navFly(hubs, before) {
   for (const b of hubs) b._flight?.cancel();
   const shifts = hubs.map((b,i) => before[i] - b.getBoundingClientRect().top);
   hubs.forEach((b,i) => {
@@ -181,7 +196,7 @@ function syncNavPill() {
     if (!reducedMotion()) frame(() => frame(() => { if (navPill.shown) el.dataset.pillReady = "1"; }));
   }
 }
-function navPillTrack() { syncNavPill(); }
+function navPillTrack() { if (navLater) navLater.jobs.push(syncNavPill); else syncNavPill(); }
 /* Puro (testado): o que o botão da esquerda do rodapé mostra. Fora da Hoje, a sequência (clicar leva à Hoje); na Hoje,
    onde a sequência já aparece grande, o ritmo do dia (clicar abre o seletor do dia). */
 const SIDEBAR_DAY_ICON = {normal: "sun", folga: "sun", plantao: "moon", pos: "moon"};

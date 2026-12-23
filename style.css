@@ -2687,7 +2687,7 @@ html { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   body.focus .mini-title, body.book-open .mini-title, body.reading-focus .mini-title, body.conv-open .mini-title { display: none !important; }
 }
 /* O cartão arrastado não pode criar rolagem de lado; a etiqueta some para o selo aparecer limpo. */
-html:has(.flash.dragging), html:has(.flash.dragging) body { overflow-x: clip; }
+html.card-drag, html.card-drag body { overflow-x: clip; }
 .flash.dragging .flash-meta, .flash-ghost.swiped .flash-meta { visibility: hidden; }
 @media (max-width: 600px) { .mini-title.after-long { justify-content: flex-end; padding-left: 8.5rem; padding-right: .8rem; } }
 
@@ -2870,7 +2870,6 @@ html:has(.flash.dragging), html:has(.flash.dragging) body { overflow-x: clip; }
 /* Refino (23/11/2026): o quadro tem a mesma largura em todas as telas (o título não pula ao trocar de tela);
    nas telas de concentração só o conteúdo abaixo do título encolhe, alinhado à mesma margem esquerda. */
 body:not(.focus):not(.reading-focus) :is(main, .footer) { max-width: 1200px; }
-:is(#view-practice, #view-escrita, #view-artigos, #view-minhas, #view-settings, #view-template, #view-activation, #view-exam) > :not(.page-head) { max-width: 860px; }
 
 /* Explicação curta do modo escolhido, logo abaixo do controle segmentado. */
 .mode-desc { margin: .6rem 0 0; color: var(--ink-2); font-size: var(--type-body); }
@@ -4123,16 +4122,6 @@ dialog { overscroll-behavior: contain; }
   :root:not([data-theme="light"]) .in-monitor { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), var(--shadow); }
 }
 
-/* Etapa 5.3: luz atmosférica bem fraca no alto da folha, por lugar (navegacao.js grava data-hub, data-view e data-conv-mode
-   no <html>). Hoje/Treinar: verde-pinho; Ler e escrever: âmbar editorial; Krimi: azul-noite; Innere: verde-ciano. */
-@property --atmo { syntax: "<color>"; inherits: true; initial-value: transparent; }
-.main-col { --atmo: transparent; background-image: radial-gradient(120% 360px at 50% -40px, var(--atmo), transparent 72%); background-repeat: no-repeat; transition: --atmo .6s var(--ease); }
-:root[data-hub="hoje"] .main-col, :root[data-hub="treinar"] .main-col { --atmo: color-mix(in srgb, var(--accent) 4%, transparent); }
-:root[data-hub="ler"] .main-col { --atmo: color-mix(in srgb, #d99a3a 4.5%, transparent); }
-:root[data-conv-mode="krimi"] .main-col { --atmo: color-mix(in srgb, #3d5a8a 6%, transparent); }
-:root[data-conv-mode="innere"] .main-col { --atmo: color-mix(in srgb, #1aa39a 5%, transparent); }
-@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .main-col { background-image: none; } }
-@media (prefers-reduced-motion: reduce) { .main-col { transition: none; } }
 .sound-demo { margin-top: var(--s-2); }
 .card-order { align-self: stretch; text-align: left; }
 .card-order .gf-stage.gf-mini, .gf-stage.gf-mini { width: 100%; box-sizing: border-box; background: var(--surface-2); }

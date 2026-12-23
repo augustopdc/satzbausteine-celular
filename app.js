@@ -813,6 +813,12 @@ function showView(view) {
   if (currentView === "grammar" && view !== "grammar" && typeof gbStop === "function") gbStop();
   if (view !== "grammar" && satz.on) satzPara();
   if (currentView !== view) stopAudio();
+  // Medidas do menu antes de mexer na página; as outras (rolagem, pílula) ficam para o fim. Assim a tela é calculada uma vez só.
+  navAntes();
+  levelMemo = {stats: null};
+  try { showViewNow(view); } finally { levelMemo = null; navDepois(); }
+}
+function showViewNow(view) {
   currentView = view;
   document.body.dataset.view = view;
   all(".view").forEach(e => { e.hidden = e.id !== "view-" + view; e.classList.remove("vt"); });
@@ -837,7 +843,6 @@ function showView(view) {
   if (view === "coverage") renderCoverage();
   if (view === "template") renderTemplateCount();
   if (view === "settings") renderSettings();
-  window.scrollTo({top: 0});
 }
 
 // ---------- Início ----------
@@ -926,11 +931,11 @@ function renderHome() {
     fill($("heroGoal"), h("span", {class: "goal-label", text: "Próxima meta"}), h("b", {text: goal.text}),
       h("span", {class: "goal-state", title: goal.learned + " de " + goal.total + " frases dessa meta já estudadas; ela fica pronta com " + Math.round(CANDO_DONE * 100) + "%."}, h("span", {class: "goal-bar"}, bar), state));
   } else $("heroGoal").replaceChildren();
-  const st = streak(), learned = cards.filter(studied).length;
+  const st = streak(), groups = cardGroups(), learned = cards.filter(studied).length;
   $("homeLearned").textContent = learned.toLocaleString("pt-BR") + (learned === 1 ? " frase" : " frases") + (cards.length ? " · " + (learned / cards.length * 100).toLocaleString("pt-BR", {maximumFractionDigits: 1}) + "% do catálogo" : "");
   // Por nível do Quadro Europeu (A1…B2) + alemão médico; as camadas K1–K3 e as prioridades do catálogo não dizem nada a quem estuda.
   const rows = HOME_LEVELS.map(([lv, name]) => {
-    const subset = lv === "med" ? cards.filter(isMedical) : cards.filter(c => tag(c, "Niveau") === lv && !isMedical(c));
+    const subset = groups.get("nivel:" + lv) || [];
     return levelRow(lv === "med" ? "FSP" : lv, name, subset.filter(studied).length, subset.length);
   });
   $("layerMetrics").replaceChildren(...rows);
@@ -1024,6 +1029,19 @@ function updateNavBadges(pending, st) {
   if (typeof updateSidebarStatus === "function") { updateSidebarStatus(); updateSidebarNow(); }
   const lv = $("brandLevel"), level = typeof currentLevel === "function" ? currentLevel() : "";
   if (lv && level) { if (lv.textContent !== level) lv.textContent = level; lv.title = "Seu nível atual: " + level; lv.hidden = false; }
+}
+/* As frases por nível (e as médicas) e por referência (Bezug): só muda quando o catálogo muda. */
+let cardGroupsKept = {src: null, n: 0, map: null};
+function cardGroups() {
+  if (cardGroupsKept.src !== cards || cardGroupsKept.n !== cards.length) {
+    const map = new Map(), put = (key, c) => { const l = map.get(key); if (l) l.push(c); else map.set(key, [c]); };
+    for (const c of cards) {
+      put("nivel:" + (isMedical(c) ? "med" : tag(c, "Niveau")), c);
+      for (const code of new Set(tagValues(c, "Bezug"))) put("ref:" + code, c);
+    }
+    cardGroupsKept = {src: cards, n: cards.length, map};
+  }
+  return cardGroupsKept.map;
 }
 const HOME_LEVELS = [["A1", "Iniciante"], ["A2", "Básico"], ["B1", "Intermediário"], ["B2", "Avançado"], ["med", "Alemão médico"]];
 function levelRow(code, name, done, total) {
@@ -1181,8 +1199,8 @@ function renderTimeline(plan) {
   const fill = h("div", {class: "tl-fill"});
   setWidth(fill, (dayStart(today) - start) / span * 100);
   line.append(fill);
-  // Rótulos a menos de ~110 px um do outro alternam em cima/embaixo (16% numa tela larga, bem mais no celular).
-  const minGap = Math.max(16, 11000 / Math.max(240, $("planTimeline").clientWidth || 900));
+  // Rótulos a menos de ~110 px um do outro alternam em cima/embaixo (16% numa tela larga, bem mais no celular). Sem medir a página.
+  const minGap = Math.max(16, 11000 / (navPhone() ? 330 : 860));
   let prevPos = -100, flipped = false;
   for (const [label, key, cls] of points) {
     const pos = (dayStart(key) - start) / span * 100;
@@ -1236,13 +1254,17 @@ const themeChipsOpen = {};
 
 // ---------- Treino: fila ----------
 const compareCardIds = new Intl.Collator("en", {numeric:true}).compare;
+/* As três ordens de cada frase, lidas das etiquetas uma vez só (a comparação roda dezenas de milhares de vezes). */
+const sortKeys = new WeakMap();
+function sortKey(c) {
+  let k = sortKeys.get(c);
+  if (!k || k.tags !== c.tags) sortKeys.set(c, k = {tags: c.tags, layer: Number(tag(c, "Schicht")), prio: Number(tag(c, "Prio")), ordem: Number(tag(c, "Ordem")) || Infinity});
+  return k;
+}
 function sortNew(a, b) {
-  const aLayer = Number(tag(a, "Schicht")), bLayer = Number(tag(b, "Schicht")), aPrio = Number(tag(a, "Prio")), bPrio = Number(tag(b, "Prio"));
-  if (settings.newOrder === "recommended") {
-    // Ordem revisada na auditoria: dentro de cada nível, as frases mais úteis primeiro.
-    const ao = Number(tag(a, "Ordem")) || Infinity, bo = Number(tag(b, "Ordem")) || Infinity;
-    if (ao !== bo) return ao - bo;
-  }
+  const ka = sortKey(a), kb = sortKey(b), aLayer = ka.layer, bLayer = kb.layer, aPrio = ka.prio, bPrio = kb.prio;
+  // Ordem revisada na auditoria: dentro de cada nível, as frases mais úteis primeiro.
+  if (settings.newOrder === "recommended" && ka.ordem !== kb.ordem) return ka.ordem - kb.ordem;
   if (settings.newOrder === "priority") return aPrio - bPrio || aLayer - bLayer || compareCardIds(a.id, b.id);
   if (settings.newOrder === "id") return compareCardIds(a.id, b.id);
   return aLayer - bLayer || aPrio - bPrio || compareCardIds(a.id, b.id);
@@ -2021,7 +2043,13 @@ function templateFits(card, level = "A2") {
     && !card.molde.startsWith("___") && f[0].split(/\s+/).some(w => /^\p{Lu}/u.test(w) && !/^(Sie|Ihnen|Ihre?[nmrs]?)$/.test(w))
     && card.molde.replace("___", " ").split(/\s+/).filter(w => /\p{L}/u.test(w)).length >= 2 && !/[.!?]\s+\p{L}/u.test(card.frase);
 }
-function templateCards() { const level = convLevel() === "A1" ? "A2" : convLevel(); return cards.filter(c => templateFits(c, level)); }
+/* Conferir o molde de 8 mil frases é caro: a lista por nível fica pronta até o catálogo mudar. */
+let templateKept = {src: null, n: 0, by: {}};
+function templateCards() {
+  const level = convLevel() === "A1" ? "A2" : convLevel();
+  if (templateKept.src !== cards || templateKept.n !== cards.length) templateKept = {src: cards, n: cards.length, by: {}};
+  return templateKept.by[level] || (templateKept.by[level] = cards.filter(c => templateFits(c, level)));
+}
 /* Uma variação: {ok, part} quando só a parte marcada mudou; senão, por quê. */
 function templateCheck(card, typed, used = []) {
   const clean = t => String(t || "").trim().replace(/[.!?…]+$/, "").replace(/\s+/g, " ");
@@ -2344,12 +2372,12 @@ function renderCoverage() {
   const box = $("coverageContent");
   box.replaceChildren();
   const known = new Set(REF_GROUPS.flatMap(g => g.items.map(x => x[0])));
-  const extra = [...new Set(cards.flatMap(c => tagValues(c, "Bezug")))].filter(x => !known.has(x)).sort();
+  const byCode = cardGroups(), extra = [...byCode.keys()].filter(k => k.startsWith("ref:")).map(k => k.slice(4)).filter(x => !known.has(x)).sort();
   const groups = extra.length ? [...REF_GROUPS, {title: "Outras referências presentes nos lotes", items: extra.map(x => [x, x])}] : REF_GROUPS;
   for (const group of groups) {
     const body = h("tbody");
     for (const [code, label] of group.items) {
-      const subset = cards.filter(c => hasTag(c, "Bezug", code)), learned = subset.filter(studied).length, bar = h("span");
+      const subset = byCode.get("ref:" + code) || [], learned = subset.filter(studied).length, bar = h("span");
       setWidth(bar, subset.length ? learned / subset.length * 100 : 0);
       body.append(h("tr", null,
         h("td", null, h("span", {text: label}), h("small", {class: "code", text: code})),
@@ -3351,6 +3379,19 @@ async function loadProgress() {
     try { progress = sanitizeProgress(legacy); } catch (e) { progressReadFailed = true; setStatus(PROGRESS_READ_MSG, "error"); }
   }
 }
+/* Com o app já pronto e parado, deixa feitas as contas pesadas das telas que ainda não foram abertas, em fatias de ~8 ms. */
+function prepararAntes() {
+  const idle = f => typeof requestIdleCallback === "function" ? requestIdleCallback(f, {timeout: 4000}) : setTimeout(f, 200);
+  let i = 0;
+  const list = cards;
+  const step = () => {
+    if (list !== cards) return;
+    const end = performance.now() + 8;
+    while (i < list.length && performance.now() < end) { sortKey(list[i]); moldFillers(list[i]); i++; }
+    if (i < list.length) idle(step); else idle(cardGroups);
+  };
+  setTimeout(() => idle(step), 1500);
+}
 async function init() {
   const savedSettings = safeRead(KEY_SETTINGS, null);
   if (savedSettings && typeof savedSettings === "object") settings = {...settings, ...savedSettings};
@@ -3401,6 +3442,7 @@ async function init() {
   if (typeof escritaPump === "function") setTimeout(escritaPump, 6000);
   // Os tópicos do catálogo já vêm indexados. Só frases personalizadas precisam de detecção.
   await offerRestore();
+  prepararAntes();
   window.satzDesktop?.onBlitz?.(async()=>{await intensiveRefresh();cloudSyncSoon();});
 }
 init().then(() => { document.documentElement.dataset.ready = "true"; }).catch(e => {

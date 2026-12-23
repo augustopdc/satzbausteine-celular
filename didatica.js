@@ -11,12 +11,15 @@ function moldRegex(card) {
   } catch (e) { return null; }
 }
 /* O que o molde deixa trocável (valida o catálogo: todo molde precisa bater com a frase). */
+const moldKept = new WeakMap();
 function moldFillers(card) {
+  const kept = moldKept.get(card);
+  if (kept && kept.molde === card.molde && kept.frase === card.frase) return kept.fillers;
   const re = moldRegex(card);
   const m = re && card.frase.match(re);
-  if (!m) return null;
-  const fillers = m.slice(1).map(s => (s || "").trim()).filter(Boolean);
-  return fillers.length ? fillers : null;
+  const found = m ? m.slice(1).map(s => (s || "").trim()).filter(Boolean) : [], fillers = found.length ? found : null;
+  moldKept.set(card, {molde: card.molde, frase: card.frase, fillers});
+  return fillers;
 }
 /* A lacuna do treino não é mais a parte trocável do molde (que muitas vezes era um nome, um número ou algo que a
    situação já entrega): ela esconde o que vale aprender. Candidatas, em ordem:
@@ -160,7 +163,13 @@ function levelCards() {
     levelPool = {src: cards, n: cards.length, list: cards.filter(c => tag(c, "Modus") === "Produktion" && !isMedical(c) && !isMine(c) && !isHiddenCard(c) && !isProvaCard(c) && !isMenschenOnly(c)).map(c => [c, tag(c, "Niveau")])};
   return levelPool.list;
 }
+/* Durante uma troca de tela o progresso não muda: menu, selo e indicadores usam a mesma conta (showView liga e desliga). */
+let levelMemo = null;
 function levelStats() {
+  if (levelMemo) return levelMemo.stats || (levelMemo.stats = levelStatsNow());
+  return levelStatsNow();
+}
+function levelStatsNow() {
   const stats = {};
   for (const lv of LEVELS) stats[lv] = {total: 0, learned: 0, unseen: 0};
   for (const [c, lv] of levelCards()) {

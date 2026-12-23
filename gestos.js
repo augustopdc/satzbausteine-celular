@@ -92,6 +92,7 @@ function sheetDrag(dlg) {
    deslizar para a esquerda de novo segue sem motivo, como repetir a tecla. */
 function clearCardDrag(flash) {
   flash.classList.remove("dragging");
+  document.documentElement.classList.remove("card-drag");
   for (const p of ["transform", "--sw-good", "--sw-again"]) flash.style.removeProperty(p);
   if (flash.parentElement) flash.parentElement.style.removeProperty("--sw-k");
 }
@@ -113,7 +114,7 @@ function initCardSwipe() {
     axis: "x",
     accept: e => e.pointerType !== "mouse" && session.active && session.revealed && session.step !== "present"
       && !e.target.closest("button, a, input, textarea, summary, details, .shadow-panel") && !String(getSelection()),
-    onStart: () => flash.classList.add("dragging"),
+    onStart: () => { flash.classList.add("dragging"); document.documentElement.classList.add("card-drag"); },
     onMove: d => {
       const limit = Math.min(110, flash.offsetWidth * .3), k = Math.min(1, Math.abs(d) / limit);
       flash.style.transform = "translateX(" + d + "px)" + (motionOff() ? "" : " rotate(" + d / 60 + "deg)");
@@ -138,6 +139,7 @@ function initCardSwipe() {
 }
 function backCard(flash) {
   flash.classList.remove("dragging");
+  document.documentElement.classList.remove("card-drag");
   if (flash.parentElement) flash.parentElement.style.removeProperty("--sw-k");
   flash.style.removeProperty("--sw-good");
   flash.style.removeProperty("--sw-again");

@@ -79,7 +79,7 @@
   <section id="view-home" class="view">
    <header class="page-head home-head">
     <div class="home-hello"><p id="homeGreeting" class="label"></p><h1 id="homeHeadline">Bom dia.</h1><p id="homeSub" class="lede"></p></div>
-    <div class="home-day">
+    <div class="home-day"><p id="homeTrip" class="home-trip" hidden></p>
      <button id="dayBtn" class="day-btn" type="button" aria-expanded="false" aria-controls="dayPop"></button>
      <div id="dayPop" class="day-pop panel" hidden>
       <div id="heroShift" class="shift-today" role="group" aria-label="Tipo de dia de hoje"></div>
@@ -105,7 +105,7 @@
      <p id="heroShiftNote" class="shift-note" hidden></p>
      <div id="heroFolga" class="row" hidden><button id="heroScene" class="small" type="button">Praticar uma cena</button><button id="heroExam" class="small" type="button">Fazer um Modo Prova</button></div>
     </div>
-    <div class="hero-route"><div class="hero-route-head"><h3>Roteiro de hoje</h3><p id="homeTrip" class="home-trip" hidden></p></div><ol id="homeRoute" class="route"></ol></div>
+    <div class="hero-route"><div class="hero-route-head"><div><h3>Roteiro de hoje</h3><p id="homeMin" class="home-min"></p></div></div><ol id="homeRoute" class="route"></ol></div>
    </div>
    <details id="welcome" class="welcome-help" hidden>
     <summary>Como funciona o treino?</summary>
@@ -115,6 +115,7 @@
     <button id="dismissWelcome" type="button">Entendi</button>
     </div>
    </details>
+   <div id="homeBaixo" class="home-baixo"><section id="homeWeek" class="panel home-week"></section></div>
    <details id="homeProgress" class="progress-fold">
     <summary>Meu progresso e próximas revisões</summary>
     <p id="heroGoal" class="hero-plan goal"></p>

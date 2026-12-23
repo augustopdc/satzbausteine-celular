@@ -276,19 +276,53 @@ function hojeLastLine(load, next, resume) {
 /* Recado de um conhecido (pessoas.js): embaixo do roteiro, sem competir com o botão principal. Só onde há conversa. */
 function hojeNoteLine() {
   let el = $("homeNote");
-  if (!el) { el = h("details", {id: "homeNote", class: "home-note"}); $("hero").after(el); }
+  if (!el) { el = h("div", {id: "homeNote", class: "home-note"}); $("homeBaixo").append(el); }
   const note = typeof pessoaPendingNote === "function" && typeof convAvailable === "function" && convAvailable() ? pessoaPendingNote() : null;
-  const label = note ? "Recado de " + note.p.name : "";
-  if (el.firstElementChild?.textContent !== label) el.open = false;
-  if (note) fill(el, h("summary", {text: label}), pessoaNoteNode(note));
-  else el.replaceChildren();
+  if (note) fill(el, pessoaNoteNode(note)); else el.replaceChildren();
   el.hidden = !note;
+}
+/* Minutos de um dia qualquer: treino, leitura, diário e BLITZ (o de hoje usa a conta completa, a mesma do anel). */
+function hojeDiaMin(day) {
+  if (day === dateKey()) return Math.round(hojeUsedMs() / 60000);
+  const ms = (Number(progress.dayStats?.[day]?.ms) || 0) + hojeReadMs(day) + (hojeDiaryDone(day) ? HOJE_DIARY_MIN * 60000 : 0)
+    + (Number(intensiveLocal?.days?.[day]?.ms) || 0) + (Number(progress.practice?.gram?.ms?.[day]) || 0) * (intensiveLocal?.days?.[day]?.gram ? 0 : 1);
+  return Math.round(ms / 60000);
+}
+/* Puro (testado): a altura da casa de cada dia, em unidades do desenho. A mais alta é o dia mais longo (no mínimo 60 min na escala). */
+function hojeCasas(mins) {
+  const top = Math.max(60, ...mins);
+  return mins.map(m => m > 0 ? Math.round(18 + Math.min(1, m / top) * 34) : 0);
+}
+/* Puro (testado): 0 min, 45 min, 2 h, 1 h 05. */
+function hojeTempo(min) { return min < 60 ? min + " min" : Math.floor(min / 60) + " h" + (min % 60 ? " " + String(min % 60).padStart(2, "0") : ""); }
+/* Sua semana: cada dia de estudo ergue uma casa na sua rua, mais alta quanto mais tempo. */
+function hojeSemana() {
+  const today = dateKey(), base = new Date(today + "T12:00:00");
+  base.setDate(base.getDate() - (base.getDay() + 6) % 7);
+  const info = hojeWeek(), days = info.map((d, i) => { const x = new Date(base); x.setDate(base.getDate() + i); return dateKey(x); });
+  const mins = days.map(k => k > today ? 0 : hojeDiaMin(k)).map((m, i) => m || (info[i].st === "ok" ? 1 : 0)), tall = hojeCasas(mins), st = streak();
+  const total = mins.reduce((a, b) => a + b, 0), sig = JSON.stringify([days[0], mins, info.map(d => d.st), st]);
+  const box = $("homeWeek");
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  const kinds = "fldfldf", r = paisagemSorte(19);
+  fill(box, h("div", {class: "hw-head"}, h("h2", {text: "Sua semana"}), h("p", null, h("b", {text: hojeTempo(total)}), st > 0 ? h("span", {class: "hw-fogo"}, icon("flame", 16), plural(st, "dia seguido", "dias seguidos")) : null)),
+    h("ol", {class: "hw-rua"}, info.map((d, i) => {
+      const lote = h("span", {class: "hw-casa", "aria-hidden": "true"});
+      if (tall[i]) {
+        const alto = tall[i] + 42; // paredes + telhado
+        lote.innerHTML = '<svg viewBox="0 0 60 ' + alto + '" height="' + alto + '">' + paisagemCasa(8, alto, 44, tall[i], kinds[i], i % 5 + 1, r, i % 3 === 0) + "</svg>";
+      }
+      return h("li", {class: "hw-dia hw-" + (days[i] === today ? "hoje" : d.st), title: d.title},
+        h("span", {class: "hw-min", text: mins[i] ? hojeTempo(mins[i]) : d.st === "rest" ? "plantão" : ""}), lote, h("small", {text: ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"][i]}));
+    })));
+  box.querySelectorAll(".p-jan").forEach(j => j.classList.add("on"));
 }
 /* Contagem para a viagem: a data é a do plano do BLITZ (prefs.end). */
 function hojeTrip() {
   const el = $("homeTrip"), end = intensiveLocal && intensiveLocal.prazo && intensiveLocal.prazo.end, n = end ? daysUntil(end) : 0;
   el.hidden = !(n > 0);
-  if (n > 0) fill(el, h("b", {text: String(n)}), n === 1 ? " dia para a viagem" : " dias para a viagem");
+  if (n > 0) fill(el, h("b", {text: String(n)}), n === 1 ? " dia para a Alemanha" : " dias para a Alemanha");
 }
 function renderHoje(load) {
   const items = hojeRoute(load), next = hojeNext(items), m = hojeMinutes(load, items);
@@ -299,7 +333,9 @@ function renderHoje(load) {
   $("homeSub").textContent = !next ? "Tudo feito por hoje. Bom descanso!" : "";
   $("homeSub").hidden = !!next;
   // O anel mora no alto do roteiro; a cena mostra o caminho.
-  if ($("homeTrip").parentNode !== $("heroRing").parentNode) $("homeTrip").before($("heroRing"));
+  const routeHead = $("homeMin").closest(".hero-route-head");
+  if ($("heroRing").parentNode !== routeHead) routeHead.prepend($("heroRing"));
+  $("homeMin").textContent = m.complete ? m.done + " min, meta cumprida" : m.done + " de " + m.goal + " min";
   $("homeRoute").classList.toggle("muitas", items.length > 6);
   hojeRing($("heroRing"), m);
   navRing(m);
@@ -318,7 +354,8 @@ function renderHoje(load) {
   $("heroNew").textContent = load.fresh;
   $("heroListen").textContent = load.dueListen;
   document.querySelector("#hero .hero-split").hidden = true; // o detalhe fica no roteiro
-  $("heroEta").textContent = hojeSoEscuta(load) ? "Ouça a frase antes de abrir a resposta." : total ? "Leia a situação e responda em alemão."
+  $("heroEta").textContent = next?.id === "reading" ? "Ouça e leia o livro, frase por frase." : next?.id === "bookwords" ? "Diga o que cada palavra significa." : next?.id === "diary" ? "Conte em alemão, do seu jeito. A correção vem depois."
+    : hojeSoEscuta(load) ? "Ouça a frase antes de abrir a resposta." : total ? "Leia a situação e responda em alemão."
     : next ? "Cartões em dia." : restrictedToday(load.plan) ? "Nada mais para hoje. Descanse." : "Se quiser mais: um molde, uma cena ou frases novas.";
   const cardsNext = next && next.id === "cards";
   const nextBtn = $("homeNext");
@@ -340,6 +377,7 @@ function renderHoje(load) {
   }
   hojeLastLine(load, next, resume);
   hojeNoteLine();
+  hojeSemana();
   motorHome(load, !!resume);
   $("homeListening").textContent = load.dueListen ? "Treinar escuta (" + load.dueListen + ")" : "Treinar escuta";
   const onlyListening = !resume && hojeSoEscuta(load);
