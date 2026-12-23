@@ -570,6 +570,7 @@ function startGramQuick() {
 }
 function exBegin(kind, topic, items, label, min = 3) {
   if (items.length < min) { setStatus("Ainda não há frases suficientes para este exercício no seu nível.", "error"); return; }
+  trilha.mix = false;
   Object.assign(ex, {kind, topic, items, i: 0, score: 0, answered: false, picked: [], label});
   stopAudio();
   $("grammarList").hidden = true;
@@ -582,7 +583,7 @@ function exHeader() {
   return [h("button", {class: "quiet small", type: "button", onclick: exClose}, "← Voltar"), h("h2", {text: ex.label}),
     h("p", {class: "counter", text: "Pergunta " + (ex.i + 1) + " de " + ex.items.length + " · acertos: " + ex.score})];
 }
-function exClose() { stopAudio(); ex.kind = null; if (ex.topic) renderGrammarTopic(ex.topic); else renderGrammar(); }
+function exClose() { stopAudio(); if (trilha.mix && ex.kind) trilhaTempo(true); trilha.mix = false; ex.kind = null; if (ex.topic) renderGrammarTopic(ex.topic); else renderGrammar(); }
 function exSituation(card) {
   const {text} = splitSituation(card.situacao);
   return h("div", {class: "ex-situation"}, h("p", {text}), h("p", {class: "muted small-text", text: card.traducao}));
@@ -698,14 +699,18 @@ function gramUndoMiss(topics) {
 function nextExercise() {
   if (!ex.answered) return;
   ex.i++;
+  if (trilha.mix) trilhaTempo(ex.i >= ex.items.length);
   if (ex.i < ex.items.length) { renderExercise(); return; }
   progress.days[dateKey()] = Number(progress.days[dateKey()] || 0) + 1;
   saveProgress();
   const pct = ex.score / ex.items.length, kind = ex.kind, topic = ex.topic;
+  // Revisão que abre a etapa de gramática: o próximo passo é a aula nova.
+  const seg = trilha.mix ? trilhaPlano().next : null;
   fill($("grammarDetail"), h("button", {class: "quiet small", type: "button", onclick: exClose}, "← Voltar"),
     h("div", {class: "summary"}, h("div", {class: "summary-icon"}, icon("check", 30)), h("h2", {text: ex.score + " de " + ex.items.length + " acertos"}),
       h("p", {class: "muted", text: pct >= .9 ? "Muito bem! Esse ponto já está firme." : pct >= .6 ? "Bom caminho. Repita daqui a pouco para fixar." : "Leia a nota de gramática e tente de novo: o erro de hoje é o acerto de amanhã."}),
-      h("div", {class: "row center"}, h("button", {class: "primary", type: "button", onclick: () => kind === "mix" ? startGramQuick() : kind === "fix" ? startGramFix(topic) : startExercise(kind, topic)}, "De novo"),
+      h("div", {class: "row center"}, seg ? h("button", {class: "primary", type: "button", onclick: () => trilhaAula(seg)}, "Próxima aula: " + GRAMMAR_BY_ID.get(seg).title) : null,
+        h("button", {class: seg ? "" : "primary", type: "button", onclick: () => trilha.mix ? trilhaRevisao() || exClose() : kind === "mix" ? startGramQuick() : kind === "fix" ? startGramFix(topic) : startExercise(kind, topic)}, "De novo"),
         ["mix", "fix", "type", "transform"].includes(kind) ? null : h("button", {type: "button", onclick: () => startExercise(kind === "build" ? "form" : "build", topic && (kind === "build" ? EX_FORM_TOPICS : EX_ORDER_TOPICS).includes(topic) ? topic : null)}, kind === "build" ? "Escolha a forma certa" : "Montar a frase"),
         h("button", {class: "quiet", type: "button", onclick: exClose}, "Voltar"))));
   ex.kind = null;

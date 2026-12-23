@@ -17,7 +17,7 @@ const TRILHA_ORDEM = [
   // B2
   "genpraep", "konnektb2", "passivers", "konj1", "vermutung", "partizip", "nominal", "fvg"];
 const TRILHA_PRAZO = {end: "2027-01-26", reserve: 5}, TRILHA_TICK = 5 * 60000, TRILHA_DEPOIS = 2;
-const trilha = {blitz: false, tick: 0};
+const trilha = {blitz: false, tick: 0, mix: false, revisto: ""};
 
 function trilhaIds() { return [...new Set([...TRILHA_ORDEM, ...GRAMMAR_BY_ID.keys()])].filter(id => GRAMMAR_BY_ID.has(id)); }
 function sanitizeTrilha(src, out) {
@@ -65,13 +65,24 @@ function trilhaRevisar(now = Date.now()) {
   return trilhaIds().filter(id => path[id]).map(id => ({id, s: gramStat(id), due: gramReviewDue(id, now)}))
     .filter(x => x.s && x.s.n >= 5 && x.due).sort((a, b) => a.s.pct - b.s.pct || b.due - a.due).map(x => x.id);
 }
+/* A etapa do BLITZ começa por eles, uma vez por dia: antes, um tópico errado só voltava se ele fosse procurar. */
+function trilhaPorRever(now = Date.now()) { return trilha.revisto === dateKey(new Date(now)) ? [] : trilhaRevisar(now); }
+/* Exercícios rápidos que treinam mesmo a regra: a forma que muda ou, nos tópicos de ordem, montar a frase. */
+function trilhaRapidos(id) { return [...exItems("type", id, 4), ...(EX_ORDER_TOPICS.includes(id) ? exItems("build", id, 4) : [])]; }
 function trilhaRevisao() {
-  const items = [], used = new Set();
-  for (const id of trilhaRevisar().slice(0, 4)) {
+  const items = [], used = new Set(), ids = trilhaRevisar().slice(0, 4);
+  // O mais fraco não tem exercício rápido que sirva (gênero, por exemplo): volta a aula dele.
+  if (ids.length && !trilhaRapidos(ids[0]).length) { trilha.revisto = dateKey(); trilhaAula(ids[0]); return true; }
+  for (const id of ids) {
     let n = 0;
-    for (const it of [...exItems("type", id, 4), ...exItems("build", id, 4)]) if (n < 2 && !used.has(it.card.id)) { used.add(it.card.id); items.push(it); n++; }
+    for (const it of trilhaRapidos(id)) if (n < 2 && !used.has(it.card.id)) { used.add(it.card.id); items.push(it); n++; }
   }
+  if (!items.length) return false;
+  trilha.revisto = dateKey();
+  trilhaTempo();
   exBegin("mix", null, items, "Revisão da trilha", 1);
+  trilha.mix = true;
+  return true;
 }
 
 // ---------- Tempo de aula (vai para a etapa do BLITZ e para a meta de minutos da Hoje) ----------
@@ -104,7 +115,7 @@ function trilhaBlitz() {
   if ((aula.id || satz.on) && currentView === "grammar") trilhaTempo(true);
   const p = trilhaPlano(), id = trilhaAberta() ? aula.id : p.next;
   return {day: dateKey(), sec: Math.round(trilhaMsHoje() / 1000), total: p.total, done: p.done, today: p.hoje, goal: p.goal, open: trilhaAberta(),
-    next: id ? {title: GRAMMAR_BY_ID.get(id).title, level: gramLevelOf(id)} : null, review: trilhaRevisar().length, satz: satzAtual().title};
+    next: id ? {title: GRAMMAR_BY_ID.get(id).title, level: gramLevelOf(id)} : null, review: trilhaPorRever().length, satz: satzAtual().title};
 }
 function trilhaAberta() { return !!aula.id && aula.i < aula.steps.length; }
 /* Chamado pelo BLITZ: retoma a aula interrompida ou começa a próxima. */
@@ -118,6 +129,7 @@ function trilhaAbrir() {
     renderAula(); return;
   }
   const p = trilhaPlano();
+  if (trilhaPorRever().length && trilhaRevisao()) return;
   if (p.next) trilhaAula(p.next);
   else if (trilhaRevisar().length) trilhaRevisao();
 }

@@ -970,6 +970,7 @@ async function convSpeak(text, slow = false) {
   return speak(text, slow);
 }
 function convTtsWarn(e) {
+  if (/google-40[013]/.test(String(e && e.message))) conv.googleOff = true;
   if (conv.ttsWarned) return;
   conv.ttsWarned = true;
   const code = (String(e && e.message || "").match(/sem-chave|limite|sem-internet|google-\d+|autoteste/) || [""])[0];
@@ -982,7 +983,8 @@ function convTtsWarn(e) {
 // ---------- Voz local (Piper): frase por frase, interrompível ----------
 const CONV_LOCAL_VOICES = {thorsten: "m", kerstin: "f"};
 const CONV_FEMALE = new Set(["aoede", "kore", "leda", "zephyr", "kerstin"]);
-function convLocal() { return !!(CONV_LOCAL_VOICES[settings.convVoice] && window.satzDesktop && window.satzDesktop.ttsLocal); }
+// Voz do Google recusada (chave ou faturamento desligado): a voz do computador assume até o app fechar, sem tentar de novo a cada fala.
+function convLocal() { return !!((CONV_LOCAL_VOICES[settings.convVoice] || conv.googleOff) && window.satzDesktop && window.satzDesktop.ttsLocal); }
 /* O tema pode pedir voz de mulher (paciente da FSP, personagens das missões): na voz local vira Kerstin; de homem, Thorsten. */
 function convLocalVoice(topic = conv.topic) {
   if (topic && topic.voice) return CONV_FEMALE.has(topic.voice) ? "kerstin" : "thorsten";
@@ -1202,7 +1204,7 @@ function convModelLine() {
    Os outros grupos ficam no DOM escondidos (o autoteste conta todos os cartões). */
 const CONV_TABS = [
   ["pessoas", "Conversar com alguém", "Cinco pessoas com vida própria. Elas lembram do que você contou.", "Pessoas"],
-  ["tema", "Conversar sobre um tema", "Bate-papo no seu nível sobre um assunto do dia a dia.", "Tema"],
+  ["tema", "Escolher um tema", "Bate-papo no seu nível sobre um assunto do dia a dia.", "Tema"],
   ["situacao", "Praticar uma situação", "Ela faz o outro papel: balcão, telefone, Bürgeramt…", "Situação"],
   ["monologo", "Monólogo 4/3/2", "Conte a mesma coisa três vezes, cada vez mais rápido.", "Monólogo"],
   ["medicina", "Medicina e FSP", "Paciente que não sabe o que tem e anamnese como na prova.", "Medicina"]];

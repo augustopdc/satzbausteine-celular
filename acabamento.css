@@ -845,3 +845,59 @@ body.ms-open #view-menschen > .page-head { display: none; }
   #view-escrita .es-card { grid-template-columns: 40px minmax(0, 1fr); }
   #view-escrita .es-card > .row { grid-column: 2; justify-content: flex-start; flex-direction: row-reverse; }
 }
+
+/* ---------- Auditoria visual (23/12/2026) ---------- */
+/* O título fica sempre na mesma altura, com ou sem a linha de baixo: trocar de tela não faz ele pular. */
+.page-head.com-faixa { justify-content: flex-start; padding-top: 20px; }
+/* A lua mora no vale entre dois picos, presa à borda direita como as montanhas. */
+.hz .ps-astro { top: 18px; right: 318px; }
+/* Setas de abrir sempre à direita. */
+:is(.filters-box, .gram-family, .ms-all) > summary::before { order: 9; margin: 0 2px 0 12px; }
+.filters-box > summary::before { margin-left: auto; width: .42rem; height: .42rem; border-color: var(--ink-3); transform: translateY(-2px) rotate(45deg); }
+.gram-family > summary::before { transform: translateY(-2px) rotate(45deg); }
+.filters-box[open] > summary::before, .gram-family[open] > summary::before { transform: translateY(2px) rotate(-135deg); }
+.ms-all > summary::before { transform: rotate(90deg); margin-left: auto; } .ms-all[open] > summary::before { transform: rotate(-90deg); }
+/* Caixas de marcar com o desenho do app. */
+input[type="checkbox"]:not(.switch input) { appearance: none; -webkit-appearance: none; width: 19px; height: 19px; flex: none; margin: 0; display: inline-grid; place-content: center; vertical-align: -4px; border: 1.5px solid var(--ink-3); border-radius: 6px; background: var(--surface); cursor: pointer; transition: background var(--t-micro) var(--ease-out), border-color var(--t-micro) var(--ease-out); }
+input[type="checkbox"]:not(.switch input)::before { content: ""; width: 11px; height: 11px; background: var(--surface); clip-path: polygon(14% 47%, 3% 60%, 39% 93%, 98% 21%, 85% 9%, 38% 68%); opacity: 0; transform: scale(.7); transition: opacity var(--t-micro), transform var(--t-micro) var(--ease-out); }
+input[type="checkbox"]:not(.switch input):checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"]:not(.switch input):checked::before { opacity: 1; transform: none; }
+input[type="checkbox"]:not(.switch input):disabled { opacity: .5; cursor: default; }
+/* Linha do tempo: a 1ª data alinhada ao ponto, legível no escuro; datas que cabem no celular. */
+.tl-mark.tl-now :is(b, span) { left: 0; }
+.tl-mark span { color: var(--ink-2); }
+.four-dates .field { min-width: 0; } .four-dates input { width: 100%; min-width: 0; }
+/* Os botões do cartão já mostram a tecla; embaixo fica só a porta para a lista toda. */
+#sessionStage .hint .hint-now { display: none; }
+/* Registro: “neutro” não diz nada; os outros, numa letra que se lê. */
+.reg-neutro { display: none; } .item-top:has(> .reg-neutro) { float: right; margin-left: 12px; } .reg small { font-size: var(--type-caption); }
+@media (max-width: 600px) {
+  .page-head.com-faixa { padding-top: 12px; }
+  .hz .ps-astro { top: 26px; right: 12%; }
+  /* A barra “‹ Voltar” flutua sobre a paisagem e só ganha fundo quando o título some. */
+  body:not(.title-small) .hub-back:not([hidden]) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body:not(.title-small) .hub-back button { color: var(--c-tinta); }
+  /* Temas numa linha que corre de lado; “Mais temas” abre todos. */
+  :is(#themeChips, #catalogThemeChips):not(:has(> :nth-child(9))) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
+  :is(#themeChips, #catalogThemeChips)::-webkit-scrollbar { display: none; }
+  :is(#themeChips, #catalogThemeChips) > .chip { flex: none; }
+  .coverage-table td:nth-child(2) { text-align: left; }
+  .four-dates { gap: .6rem !important; } .four-dates input { padding-inline: 10px 6px; }
+}
+@media (prefers-contrast: more) { .hub-back button { color: var(--ink) !important; } }
+/* Conversa aberta: a tela é da conversa. Sem paisagem, e o cabeçalho vira uma linha (voltar, tema, ações). */
+body.conv-open #view-conversa > .page-head { display: none; }
+#convRoom:not(:has(.guia-partes)) .scene-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 14px; padding: 4px 0 12px; border: 0; background: none; box-shadow: none; }
+#convRoom:not(:has(.guia-partes)) .scene-head > .row.between { display: contents; }
+#convRoom:not(:has(.guia-partes)) .scene-head h2 { grid-area: 1 / 2; margin: 0; font-size: var(--type-subhead); }
+#convRoom:not(:has(.guia-partes)) .conv-head-act { grid-area: 1 / 3; }
+#convRoom:not(:has(.guia-partes)) #convBack { grid-area: 1 / 1; }
+#convRoom:not(:has(.guia-partes)) #convSetting { grid-area: 2 / 1 / 3 / -1; margin: 6px 0 0; font-size: var(--type-small); }
+#convRoom:not(:has(.guia-partes)) #convMeta { grid-area: 3 / 1 / 4 / -1; margin-top: 6px; }
+@media (max-width: 600px) { #convRoom:not(:has(.guia-partes)) .scene-head { grid-template-columns: auto 1fr; }
+  #convRoom:not(:has(.guia-partes)) .conv-head-act { grid-area: 1 / 2; justify-self: end; } #convRoom:not(:has(.guia-partes)) .scene-head h2 { grid-area: 2 / 1 / 3 / -1; margin-top: 6px; }
+  #convRoom:not(:has(.guia-partes)) #convSetting { grid-row: 3; } #convRoom:not(:has(.guia-partes)) #convMeta { grid-row: 4; } }
+#convRoom:not(:has(.guia-partes)) .scene-head { width: min(780px, 100%); margin-inline: auto; }
+body.conv-open #convRoom:not(.finished) #convChat { min-height: calc(100vh - 470px); }
+@media (max-width: 600px) { #convRoom .conv-head-act { flex-wrap: nowrap; } #convRoom .conv-head-act button { white-space: nowrap; } }
+.conv-live-key { margin-left: auto; position: relative; } .conv-live-key > button { position: absolute; right: 0; top: 100%; z-index: 5; background: var(--surface); border: 1px solid var(--line); white-space: nowrap; }

@@ -199,6 +199,8 @@ function msPassoView(box) {
   const nav = !p && !P.combo ? null : h("ol", {class: "aula-nav ms-nav", "aria-label": "Etapas do passo"}, ...P.phases.filter(x => x !== "fim").map((x, j) =>
     h("li", {class: (j < P.i ? "done" : "") + (j === P.i ? " here" : "")}, h("button", {type: "button", "aria-current": j === P.i ? "step" : null, disabled: !!P.combo, onclick: () => msGoPhase(j)},
       h("span", {class: "ms-nav-n", "aria-hidden": "true"}, j < P.i ? icon("check", 12) : String(j + 1)), h("span", {class: "ms-nav-label", text: MS_PHASES[x]})))));
+  // No celular a trilha corre de lado: a etapa atual vem para a vista.
+  if (nav && navPhone()) requestAnimationFrame(() => { const at = nav.querySelector(".here"); if (at) nav.scrollLeft = at.offsetLeft - nav.offsetLeft - 24; });
   const head = h("div", {class: "ms-passo-head"},
     p && msHasPages() ? msHeadTop(l, "Abrir a apostila", () => msClosePasso(), () => { const b = msPassoBook(l, p), s = b.kb.length ? "kb" : "ab"; msBookOpen(l, s, b[s][0] || l[s][0]); }) : msHeadTop(l, p ? p.pag : "", () => msClosePasso()),
     h("p", {class: "ms-kicker", text: p ? "Passo " + (k + 1) + " de " + l.passos.length : "Revisão"}),

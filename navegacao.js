@@ -117,7 +117,7 @@ function updateNav(view) {
   if (!back) return;
   back.hidden = !showBack;
   if (showBack) $("hubBackLabel").textContent = hubById(hub).label;
-  $("miniTitle").classList.toggle("after-long", showBack && hubById(hub).label.length > 8);
+  $("miniTitle").classList.toggle("after-long", showBack && hubById(hub).label.length > 6);
 }
 
 /* Lugar aceso e grupo aberto no menu. No PC, Configurações mora só na engrenagem do rodapé: o lugar Eu não acende nem abre

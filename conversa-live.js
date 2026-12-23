@@ -41,7 +41,7 @@ function liveSetupNode() {
     h("label", {class: "conv-live-toggle"}, box, h("span", null, h("b", {text: "Ao vivo"}), " pelo Gemini · online")),
     h("label", {class: "conv-live-pace"}, "Ritmo dela", pace),
     h("span", {class: "conv-live-note", text: "No plano gratuito, o Google usa o que você fala. Use fone."}),
-    h("button", {class: "quiet small", type: "button", onclick: async () => { liveState.info = await window.satzDesktop.liveClearKey(); settings.convLive = false; saveSettings(); renderConvSetup(); }}, "Apagar chave"));
+    h("details", {class: "conv-live-key"}, h("summary", {class: "small-text", text: "Chave"}), h("button", {class: "quiet small", type: "button", onclick: async () => { liveState.info = await window.satzDesktop.liveClearKey(); settings.convLive = false; saveSettings(); renderConvSetup(); }}, "Apagar chave")));
   return bar;
 }
 /* As instruções da Conversa normal (pessoa, nível, frases que ele já sabe) + o jeito de uma ligação. */

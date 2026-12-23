@@ -44,6 +44,7 @@ function msOpenMark() {
 function renderMenschen() {
   const box = $("menschenRoot");
   msOpenMark();
+  horizonteLinha("menschen");
   if (!box) return;
   if (!menschen.view) { menschen.view = msCurrent(); msOpenMark(); }
   msLoadInfo();

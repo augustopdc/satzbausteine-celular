@@ -236,8 +236,15 @@ function horizonteSync(hub, view) {
     const i = Math.max(0, hubViews(hub).indexOf(view)), x = -(i % 5) * 14, chao = el.querySelector(".hz-chao");
     if (same && x !== horizonte.x && !reducedMotion() && !root.classList.contains("nav-by-key")) chao.animate([{transform: "translate3d(" + horizonte.x + "px,0,0)"}, {transform: "translate3d(" + x + "px,0,0)"}], {duration: 700, easing: "cubic-bezier(.23, 1, .32, 1)"});
     chao.style.transform = "translate3d(" + x + "px,0,0)";
+    el.querySelector(".ps-astro").style.translate = x + "px 0"; // a lua fica no mesmo vale entre dois picos
     horizonte.x = x;
   }
+  horizonteLinha(view);
+}
+/* A linha embaixo do título; a tela chama de novo quando o número dela muda sem trocar de tela. */
+function horizonteLinha(view) {
+  const head = $("view-" + view)?.querySelector(":scope > .page-head.com-faixa");
+  if (!head) return;
   let line = head.querySelector(".hz-linha"), text = "";
   try { text = HORIZONTE_LINHA[view] ? HORIZONTE_LINHA[view]() : ""; } catch (e) { text = ""; }
   if (!line && text) { line = h("p", {class: "hz-linha"}); (head.querySelector(".title-row") || head.querySelector("h1")).after(line); }

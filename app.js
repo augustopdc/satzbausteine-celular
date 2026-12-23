@@ -1205,7 +1205,7 @@ function renderTimeline(plan) {
   for (const [label, key, cls] of points) {
     const pos = (dayStart(key) - start) / span * 100;
     flipped = pos - prevPos < minGap ? !flipped : false;
-    const mark = h("div", {class: "tl-mark tl-" + cls + (flipped ? " tl-flip" : "")}, h("i"), h("b", {text: label}), h("span", {text: formatDate(key, {month: "short", year: "numeric"})}));
+    const mark = h("div", {class: "tl-mark tl-" + cls + (flipped ? " tl-flip" : "")}, h("i"), h("b", {text: label}), h("span", {text: formatDate(key, {month: "short", year: navPhone() ? "2-digit" : "numeric"})}));
     mark.style.left = pos + "%";
     line.append(mark);
     prevPos = pos;
@@ -2238,7 +2238,7 @@ function populateExams() {
       sel.value = e.id;
       loadExam();
       $("examStage").scrollIntoView({behavior: scrollBehavior(), block: "start"});
-    }}, e.title))))));
+    }}, e.title.replace(/^(Goethe|telc|FSP) · /, "").replace(/^./, c => c.toUpperCase()))))))); // o grupo já diz qual é a prova
 }
 function formatTime(seconds) { const s = Math.max(0, Math.ceil(seconds)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }
 function paintTimer() {
@@ -2333,11 +2333,11 @@ function finishExam(byTime = false) {
 function catalogItem(card) {
   const {reg, text} = splitSituation(card.situacao), st = cardStatus(card);
   const tags = h("div", {class: "tagline"}, ...[
-    "K" + tag(card, "Schicht"), tagLabel("Prio", tag(card, "Prio")), tag(card, "Niveau"), tagLabel("Modus", tag(card, "Modus")), tagLabel("Thema", tag(card, "Thema"))
-  ].filter(v => v && v !== "K").map(v => h("span", {class: "tag", text: v})));
-  return h("article", {class: "item"},
+    tag(card, "Niveau"), tag(card, "Modus") === "Verstehen" ? tagLabel("Modus", "Verstehen") : "", tagLabel("Thema", tag(card, "Thema"))
+  ].filter(Boolean).map(v => h("span", {class: "tag", text: v})));
+  return h("article", {class: "item", title: card.id},
     h("div", {class: "item-main"},
-      h("div", {class: "item-top"}, regChip(reg), h("span", {class: "item-id", text: card.id}), h("span", {class: "status s-" + st.key, text: st.label})),
+      h("div", {class: "item-top"}, regChip(reg), h("span", {class: "status s-" + st.key, text: st.label})),
       h("p", {class: "item-de", lang: "de", text: card.frase}),
       h("p", {class: "item-pt", text: card.traducao}),
       h("p", {class: "item-sit", text: text}),
