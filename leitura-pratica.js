@@ -212,7 +212,8 @@ function readingShell(title, ...content) {
   fill($("readingBook"),
     h("div", {class: "reader-head"}, b ? h("p", {class: "label"}, h("span", {lang: "de", text: b.title}), ", capítulo " + (reading.ch + 1) + " de " + b.chapters.length)
       : h("p", {class: "label", text: "Palavras dos seus livros"})),
-    h("div", {class: "reader-bar"}, h("button", {class: "quiet small", type: "button", onclick: b ? backToText : bwExit}, b ? "← Voltar ao texto" : "← Voltar à estante"), h("b", {text: title})),
+    h("div", {class: "reader-bar"}, h("button", {class: "quiet small", type: "button", onclick: b ? backToText : bwExit}, icon("back", 16), b ? "Voltar ao texto" : "Voltar à estante")),
+    h("h2", {class: "rd-practice-title", text: title}),
     h("div", {class: "rd-practice"}, ...content));
   window.scrollTo({top: 0});
 }
@@ -360,11 +361,11 @@ function showWordCard() {
   reading.view = "review";
   if (!v) { finishPractice(); return; }
   const mode = bwMode(v), again = bp.i >= bp.first;
-  const title = "Revisar palavras · " + (Math.min(bp.i, bp.first - 1) + 1) + " de " + bp.first + (again ? " · de novo" : "");
+  const title = "Revisar palavras", count = msCounter(again ? "De novo, palavra" : "Palavra", Math.min(bp.i, bp.first - 1) + 1, bp.first);
   const book = bwBookTitle(v.b), from = book ? h("p", {class: "muted small-text"}, "De ", h("i", {lang: "de", text: book})) : null;
   const hear = v.s ? h("button", {class: "quiet small", type: "button", onclick: () => bwHearSentence(v)}, icon("volume", 16), "Ouvir a frase") : null;
   if (mode === "produzir") {
-    const at = bwGapAt(v.s, v.w, v.wk), input = h("input", {id: "bwInput", lang: "de", spellcheck: "false", autocomplete: "off", autocapitalize: "off", placeholder: "A palavra que falta"});
+    const at = bwGapAt(v.s, v.w, v.wk), input = h("input", {id: "bwInput", class: "ms-input", type: "text", lang: "de", spellcheck: "false", autocomplete: "off", autocapitalize: "off", placeholder: "A palavra que falta"});
     const result = h("div", {class: "bp-result", hidden: true});
     const check = () => {
       if (bp.answered) { bwAdvance(); return; }
@@ -385,7 +386,7 @@ function showWordCard() {
     };
     input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); check(); } });
     readingShell(title,
-      h("div", {class: "rd-card panel"}, from,
+      h("div", {class: "rd-card panel bp-card"}, count, from,
         h("p", {class: "muted small-text", text: "Complete com a palavra do livro:"}),
         h("p", {class: "bp-prompt", lang: "de"}, v.s.slice(0, at), h("span", {class: "bp-gap", text: "_".repeat(Math.max(4, Math.min(10, v.w.length)))}), v.s.slice(at + v.w.length)),
         v.pt ? h("p", {class: "rd-meaning", text: v.pt}) : null,
@@ -398,7 +399,7 @@ function showWordCard() {
   }
   const flip = () => { bp.flipped = true; showWordCard(); };
   readingShell(title,
-    h("div", {class: "rd-card panel"}, from,
+    h("div", {class: "rd-card panel bp-card bp-flip"}, count, from,
       h("p", {class: "rd-word-form", lang: "de", text: v.w}),
       v.s ? h("p", {class: "small-text", lang: "de"}, ...(v.t === "x" ? [v.s] : bwMarkAt(v))) : null,
       bp.flipped ? h("div", null, v.lema ? h("p", {lang: "de", class: "rd-lemma", text: v.lema}) : null, h("p", {class: "rd-meaning", text: v.pt || "(sem significado anotado)"}),
@@ -437,12 +438,12 @@ function markWord(text, word) {
 
 // ---------- Tela: praticar o capítulo ----------
 const RD_PRACTICE = [
-  ["vocab", "Vocabulário do capítulo", "As palavras que aparecem pela primeira vez neste capítulo, com o significado. Bom para ver antes de ler."],
-  ["volta", "Tradução de volta", "Você vê a frase em português e diz ou escreve em alemão. Depois compara com o livro, palavra por palavra."],
-  ["ditado", "Ditado com o audiolivro", "Ouça a frase do narrador e escreva. O app mostra cada erro de grafia (maiúscula, trema, ß…)."],
-  ["lacuna", "Complete a palavra", "A frase aparece com uma palavra faltando e a tradução de ajuda. Escreva a palavra que falta."],
-  ["sombra", "Repetir junto (shadowing)", "Ouça a frase do narrador e repita em voz alta, no mesmo ritmo. O app transcreve e compara palavra por palavra."],
-  ["conversa", "Conversar sobre o capítulo", "A parceira de conversa (IA do computador) faz perguntas sobre o que você leu, no seu nível."]
+  ["vocab", "Vocabulário do capítulo", "As palavras que aparecem pela primeira vez aqui, com o significado."],
+  ["sombra", "Repetir junto", "Ouça o narrador e repita em voz alta, no mesmo ritmo."],
+  ["lacuna", "Complete a palavra", "Falta uma palavra na frase. A tradução ajuda a lembrar qual é."],
+  ["ditado", "Ditado", "Ouça o narrador e escreva a frase."],
+  ["volta", "Do português para o alemão", "Leia a frase em português e diga em alemão. Depois compare com o livro."],
+  ["conversa", "Conversar sobre o capítulo", "Conte e discuta o que você leu, com a IA ou com um dos conhecidos."]
 ];
 const RD_PRACTICE_ICONS = {vocab: "bookOpen", volta: "repeat", ditado: "pen", lacuna: "puzzle", sombra: "speech", conversa: "chat"};
 function practiceAvailable(kind) {
@@ -458,13 +459,15 @@ function practiceAvailable(kind) {
 function renderBookPractice(kind) {
   reading.view = "practice";
   if (!kind) {
-    readingShell("Praticar o capítulo " + (reading.ch + 1),
-      h("p", {class: "muted", text: "Exercícios feitos com as frases deste capítulo. Cada rodada tem até 10 frases; o áudio é o do próprio audiolivro."}),
-      h("div", {class: "rd-menu"}, ...RD_PRACTICE.map(([k, title, desc]) => {
+    const row = ([k, title, desc]) => {
         const why = practiceAvailable(k), n = ["volta", "ditado", "lacuna", "sombra"].includes(k) ? practicePool(k, reading.order, reading.starts, reading.book.notes, reading.ch).length : null;
         return h("button", {class: "rd-menu-item", type: "button", disabled: !!why || n === 0, onclick: () => startPractice(k)},
-          h("b", {class: "ico-inline"}, icon(RD_PRACTICE_ICONS[k], 18), title), h("span", {class: "muted small-text", text: why || (n === 0 ? "Sem frases adequadas neste capítulo." : desc)}));
-      })));
+          h("span", {class: "rd-menu-ic", "aria-hidden": "true"}, icon(RD_PRACTICE_ICONS[k], 20)), h("b", {text: title}), h("span", {class: "muted small-text", text: why || (n === 0 ? "Sem frases adequadas neste capítulo." : desc)}));
+    };
+    readingShell("Praticar o capítulo " + (reading.ch + 1),
+      h("section", {class: "rd-menu-sec"}, h("h3", {text: "Antes de ler"}), h("div", {class: "rd-menu"}, row(RD_PRACTICE[0]))),
+      h("section", {class: "rd-menu-sec"}, h("h3", {text: "Depois de ler"}), h("p", {class: "muted small-text", text: "Do mais fácil ao mais difícil, com até 10 frases deste capítulo por rodada."}),
+        h("div", {class: "rd-menu"}, ...RD_PRACTICE.slice(1).map(row))));
     return;
   }
   startPractice(kind);
@@ -478,9 +481,11 @@ function startPractice(kind) {
   showPracticeItem();
 }
 function renderGlossary() {
-  const list = chapterGlossary(reading.order, (reading.book.notes || {}).w, reading.ch);
+  const stop = rdStop(), mine = rdKnownForms().mine;
+  // As palavras do dia a dia (sein, nicht, noch…) e as que você já estudou ficam de fora: a lista é do que é novo para você.
+  const list = chapterGlossary(reading.order, (reading.book.notes || {}).w, reading.ch, 400).filter(v => v.k.length > 2 && ![v.k, String(v.lema).split(" ").pop()].some(w => stop.has(normWord(w)) || mine.has(normWord(w)))).slice(0, 40);
   readingShell("Vocabulário do capítulo " + (reading.ch + 1),
-    h("p", {class: "muted", text: list.length ? list.length + " palavras novas neste capítulo (a primeira vez que aparecem no livro), das mais frequentes no livro. ☆ guarda a palavra para revisar."
+    h("p", {class: "muted", text: list.length ? plural(list.length, "palavra nova", "palavras novas") + " para você neste capítulo, das mais frequentes no livro. Toque na estrela para guardar e revisar depois."
       : "Nenhuma palavra nova neste capítulo."}),
     h("div", {class: "rd-gloss"}, ...list.map(v => {
       const si = reading.byId.get(v.s.id), on0 = isWordSaved(reading.book.id, v.w, si);
@@ -505,8 +510,8 @@ function showPracticeItem() {
   const it = bp.items[bp.i];
   if (!it) { finishPractice(); return; }
   bp.answered = false;
-  const title = RD_PRACTICE.find(p => p[0] === bp.kind)[1] + " · " + (bp.i + 1) + " de " + bp.items.length;
-  const input = bp.kind === "sombra" ? null : h(bp.kind === "lacuna" ? "input" : "textarea", {id: "bpInput", lang: "de", rows: "2", spellcheck: "false", autocomplete: "off",
+  const title = RD_PRACTICE.find(p => p[0] === bp.kind)[1];
+  const input = bp.kind === "sombra" ? null : h(bp.kind === "lacuna" ? "input" : "textarea", {id: "bpInput", class: "ms-input", type: bp.kind === "lacuna" ? "text" : null, lang: "de", rows: "2", spellcheck: "false", autocomplete: "off",
     placeholder: bp.kind === "volta" ? "Escreva (ou fale) a frase em alemão" : bp.kind === "ditado" ? "Escreva o que você ouviu" : "A palavra que falta"});
   const result = h("div", {id: "bpResult", class: "bp-result", hidden: true});
   const listen = (slow) => playSentence(it.i, slow);
@@ -516,9 +521,9 @@ function showPracticeItem() {
     h("button", {class: "primary", type: "button", onclick: () => listen(false)}, icon("volume", 16), "Ouvir"), h("button", {type: "button", onclick: () => listen(true)}, icon("slow", 16), "Devagar"))];
   else if (bp.kind === "lacuna") {
     const g = it.gap;
-    prompt = [h("p", {class: "bp-prompt", lang: "de"}, it.text.slice(0, g.at), h("span", {class: "bp-gap", text: "_".repeat(Math.max(4, Math.min(10, g.word.length)))}), it.text.slice(g.at + g.word.length)),
+    prompt = [h("p", {class: "muted small-text", text: "Escreva a palavra que falta:"}), h("p", {class: "bp-prompt", lang: "de"}, it.text.slice(0, g.at), h("span", {class: "bp-gap", text: "_".repeat(Math.max(4, Math.min(10, g.word.length)))}), it.text.slice(g.at + g.word.length)),
       it.pt ? h("p", {class: "muted small-text", text: it.pt}) : null,
-      h("button", {class: "quiet small", type: "button", onclick: e => e.currentTarget.replaceWith(h("p", {class: "small-text", text: "Dica: " + (g.lema ? g.lema + " — " : "") + g.pt}))}, "Dica")];
+      ];
   } else prompt = [h("p", {class: "muted small-text", text: "Ouça e repita em voz alta, no mesmo ritmo do narrador:"}), h("p", {class: "bp-prompt", lang: "de", text: it.text}),
     h("div", {class: "row"}, h("button", {class: "primary", type: "button", onclick: () => listen(false)}, icon("volume", 16), "Ouvir"), h("button", {type: "button", onclick: () => listen(true)}, icon("slow", 16), "Devagar"))];
   const mic = speechAvailable() && (bp.kind === "volta" || bp.kind === "sombra")
@@ -526,9 +531,10 @@ function showPracticeItem() {
     : null;
   const check = bp.kind === "sombra" ? null : h("button", {id: "bpCheck", class: "primary", type: "button", onclick: () => checkPractice(it)}, "Conferir", h("kbd", null, "Enter"));
   readingShell(title,
-    h("div", {class: "rd-card panel"}, ...prompt.filter(Boolean),
+    h("div", {class: "rd-card panel bp-card"}, msCounter("Frase", bp.i + 1, bp.items.length), ...prompt.filter(Boolean),
       input, input ? umlautRow(input) : null,
       h("div", {class: "row"}, mic, check,
+        bp.kind === "lacuna" ? h("button", {class: "small", type: "button", onclick: e => { e.currentTarget.closest(".row").before(h("p", {class: "bp-hint"}, h("b", {text: "Dica: "}), (it.gap.lema ? it.gap.lema + ", " : "") + it.gap.pt)); e.currentTarget.remove(); if (input) input.focus(); }}, "Dica") : null,
         h("button", {class: "quiet small", type: "button", onclick: () => { bp.i++; showPracticeItem(); }}, "Pular")),
       result));
   if (input) {
@@ -666,9 +672,9 @@ function renderBookTalkChoice() {
     h("p", {class: "muted", text: "Com um conhecido, vira um clube do livro: ele leu o mesmo capítulo e tem opinião própria. Nada do que vem depois no livro."}),
     h("div", {class: "rd-menu"},
       h("button", {class: "rd-menu-item", type: "button", onclick: () => talkAboutChapter()},
-        h("b", {class: "ico-inline"}, icon("chat", 18), "A parceira de conversa"), h("span", {class: "muted small-text", text: "Perguntas simples sobre o que você leu, no seu nível."})),
+        h("span", {class: "rd-menu-ic", "aria-hidden": "true"}, icon("chat", 20)), h("b", {text: "A parceira de conversa"}), h("span", {class: "muted small-text", text: "Perguntas simples sobre o que você leu, no seu nível."})),
       ...people.map(p => h("button", {class: "rd-menu-item", type: "button", onclick: () => talkAboutChapter(p.id)},
-        h("b", {class: "ico-inline"}, icon("users", 18), p.name + ", " + p.city), h("span", {class: "muted small-text", text: p.job})))));
+        h("span", {class: "rd-menu-ic", "aria-hidden": "true"}, icon("users", 20)), h("b", {text: p.name + ", " + p.city}), h("span", {class: "muted small-text", text: p.job})))));
 }
 function talkAboutChapter(personaId = null) {
   const b = reading.book, chTitle = b.chapters[reading.ch].title;

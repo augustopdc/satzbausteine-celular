@@ -724,6 +724,10 @@ function convCheckMark(turn, bubble) {
   if (!bubble || !c) return;
   bubble.querySelector(".cv-check")?.remove();
   bubble.querySelector(".cv-fix")?.remove();
+  bubble.querySelector(".cv-inline")?.remove();
+  const inline = conv.topic?.guia && c.state === "erro" && c.fixed;
+  if (inline) bubble.append(h("div", {class: "cv-inline"},
+    h("small", {text: "Melhor assim"}), convFixedLine(turn)));
   const n = c.errors.length, opens = c.state === "erro" || c.state === "estilo";
   const label = {checking: "Conferindo…", ok: "Certo", erro: n === 1 ? "1 erro" : n + " erros", estilo: "Certo, com uma dica", fail: "Não conferida"}[c.state];
   const mark = h(opens ? "button" : "span", {class: "cv-check " + c.state, type: opens ? "button" : null, "aria-expanded": opens ? "false" : null,
@@ -733,7 +737,7 @@ function convCheckMark(turn, bubble) {
   if (opens) mark.addEventListener("click", () => {
     const open = bubble.querySelector(".cv-fix");
     if (open) open.remove();
-    else { const fix = convFixNode(turn); bubble.append(fix); convRevealAboveInput(fix); }
+    else { const fix = convFixNode(turn, !!inline); bubble.append(fix); convRevealAboveInput(fix); }
     mark.setAttribute("aria-expanded", String(!open));
   });
   bubble.append(mark);
@@ -745,10 +749,15 @@ function convRevealAboveInput(el) {
   const limit = box && !box.hidden ? box.getBoundingClientRect().top - 16 : window.innerHeight - 16;
   if (r.bottom > limit) window.scrollBy({top: r.bottom - limit, behavior: scrollBehavior()});
 }
-function convFixNode(turn) {
+function convFixedLine(turn) {
+  const fixed = turn.check.fixed;
+  return h("div", {class: "cv-fixed"}, h("p", {lang: "de"}, convDiffNodes(fixed, turn.de)),
+    h("button", {class: "icon-btn quiet", type: "button", title: "Ouvir", "aria-label": "Ouvir a frase certa", onclick: () => convSpeak(fixed)}, icon("volume", 16)));
+}
+function convFixNode(turn, inline = false) {
   const c = turn.check, speakBtn = text => h("button", {class: "icon-btn quiet", type: "button", title: "Ouvir", "aria-label": "Ouvir", onclick: () => convSpeak(text)}, icon("volume", 16));
   return h("div", {class: "cv-fix"},
-    c.fixed ? h("div", {class: "cv-fixed"}, h("p", {lang: "de"}, convDiffNodes(c.fixed, turn.de)), speakBtn(c.fixed)) : null,
+    c.fixed && !inline ? convFixedLine(turn) : null,
     c.errors.length ? h("ul", {class: "cv-list"}, ...c.errors.map(e => h("li", null,
       h("p", {class: "cv-pair"}, h("s", {lang: "de", text: e.errado}), h("span", {class: "cv-arrow", "aria-hidden": "true"}, icon("chevron", 13)), h("b", {lang: "de", text: e.certo})),
       e.explicacao ? h("p", {class: "cv-why", text: e.explicacao}) : null,
@@ -1222,12 +1231,12 @@ function renderConvSetup() {
   status.classList.remove("notice");
   const [lvl, lvlHelp] = titled("b", "Nível " + level, "A parceira fala nesse nível e usa, de preferência, as palavras das frases que você já aprendeu; conforme você avança no treino, a conversa sobe junto. Fale (F) ou escreva. Ela responde repetindo certo o que você disse, sem interromper. Cada fala sua ganha um sinal (Certo ou o número de erros; toque para ver a correção) e, no fim, você vê o resumo dos erros em português.");
   fill($("convSetup"),
+    guiaSetupNode(),
     h("div", {class: "conv-strip"},
       h("div", {class: "conv-strip-row"}, lvl, status, convFlowNode(),
         last ? h("span", {class: "muted small-text", text: plural(data.sessions.length, "conversa feita", "conversas feitas") + " · última em " + new Date(last.at).toLocaleDateString("pt-BR")}) : null),
       lvlHelp),
     typeof liveSetupNode === "function" ? liveSetupNode() : null,
-    guiaSetupNode(),
     seg,
     h("p", {class: "mode-desc", text: CONV_TABS.find(x => x[0] === tab)[2]}),
     ...Object.entries(panes).map(([id, nodes]) => h("div", {class: "conv-pane", hidden: id !== tab}, ...nodes.flat())));
@@ -1806,7 +1815,7 @@ function renderConvSummary({errors, style = [], frases: allFrases, elogio, proxi
       h("p", {class: "muted small-text", text: "As correções são feitas por um modelo automático: confira as dúvidas com o seu tutor."})]),
     h("div", {class: "row"},
       falaVoltaButton(),
-      h("button", {class: falaVoltaButton() ? "" : "primary", type: "button", onclick: () => openConversaTopic(conv.topic)}, "Conversar de novo"),
+      h("button", {class: falaVoltaButton() || conv.topic?.guia ? "" : "primary", type: "button", onclick: () => openConversaTopic(conv.topic)}, "Conversar de novo"),
       h("button", {type: "button", onclick: convReset}, "Outro tema"),
       h("button", {class: "quiet", type: "button", onclick: async () => {
         try { await navigator.clipboard.writeText(tutorText()); toast("Conversa e erros copiados. Cole na mensagem para o tutor.", "success"); }

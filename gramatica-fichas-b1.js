@@ -22,7 +22,7 @@ Object.assign(GRAM_FICHAS, {
     ideia: "nachdem (depois que), bevor (antes de), während (enquanto), seit(dem) (desde que), sobald (assim que), bis (até que) abrem frases de tempo: verbo no fim.",
     macete: "Todas são “weil de tempo”: verbo no fim. Pegadinha: com NACHDEM, a ação que veio primeiro vai um tempo para trás (Perfekt → Plusquamperfekt).",
     visual: {head: ["conjunção", "sentido", "exemplo"], rows: [["[bevor]", "antes de", "[Bevor] ich schlafe, lese ich."], ["[nachdem]", "depois que", "[Nachdem] ich gegessen [habe], gehe ich."], ["[während]", "enquanto", "[Während] er kocht, deckt sie den Tisch."], ["[sobald]", "assim que", "[Sobald] ich Zeit habe, rufe ich an."], ["[seitdem]", "desde que", "[Seitdem] ich hier wohne, fahre ich Rad."], ["[bis]", "até que", "Warten Sie, [bis] ich Sie rufe."]],
-      nota: "nachdem: presente → Perfekt; passado → Plusquamperfekt: “Nachdem ich gegessen hatte, ging ich.“"},
+      nota: "nachdem: presente → Perfekt; passado → Plusquamperfekt: “Nachdem ich gegessen hatte, ging ich.”"},
     interativo: [{tipo: "complete", itens: [["___ ich ins Bett gehe, lese ich. (antes)", "Bevor", "antes → bevor"], ["Ich rufe an, ___ ich Zeit habe. (assim que)", "sobald", "assim que → sobald"], ["Nachdem ich gegessen ___, gehe ich spazieren. (haben)", "habe", "nachdem + Perfekt"], ["Warten Sie, ___ ich Sie rufe. (até)", "bis", "até que → bis"]]}],
     armadilha: {pt: "Antes de ir para a cama, ainda leio.", errado: "Bevor ich gehe ins Bett, lese ich noch.", certo: "Bevor ich ins Bett gehe, lese ich noch."},
     exemplos: [["[Sobald] der Befund da ist, rufe ich Sie an.", "Assim que o laudo chegar, ligo para o senhor."], ["[Während] ich koche, höre ich Musik.", "Enquanto cozinho, ouço música."], ["[Nachdem] ich die Prüfung bestanden habe, ziehe ich um.", "Depois de passar na prova, eu me mudo."]],
@@ -37,7 +37,7 @@ Object.assign(GRAM_FICHAS, {
     ideia: "O Plusquamperfekt é o “passado do passado”: o que já TINHA acontecido antes de outra coisa no passado. Forma: hatte/war + particípio.",
     macete: "É o Perfekt com o auxiliar no passado: habe → [hatte], bin → [war]. Mesma escolha haben × sein.",
     visual: {head: ["Perfekt (passado)", "Plusquamperfekt (antes do passado)"], rows: [["Ich [habe] gegessen.", "Ich [hatte] gegessen."], ["Ich [bin] gegangen.", "Ich [war] gegangen."], ["Der Zug [ist] abgefahren.", "Der Zug [war] schon abgefahren."]],
-      nota: "Muito comum com als, nachdem e schon: “Als ich ankam, war er schon weg.“"},
+      nota: "Muito comum com als, nachdem e schon: “Als ich ankam, war er schon weg.”"},
     interativo: [{tipo: "troca", estados: [{rotulo: "ordem", de: "Ich kam an. Der Zug [war] schon [abgefahren].", pt: "Cheguei. O trem já tinha partido."}, {rotulo: "em uma frase", de: "Als ich ankam, [war] der Zug schon [abgefahren].", pt: "Quando cheguei, o trem já tinha partido."}]},
       {tipo: "complete", itens: [["Als ich ankam, ___ der Zug schon abgefahren. (sein)", "war", "abfahren → sein"], ["Ich ___ schon gegessen, als er kam. (haben)", "hatte", "essen → haben"]]}],
     armadilha: {pt: "Quando chegamos, o trem já tinha partido.", errado: "Als wir ankamen, hatte der Zug schon abgefahren.", certo: "Als wir ankamen, war der Zug schon abgefahren."},
@@ -66,7 +66,7 @@ Object.assign(GRAM_FICHAS, {
   },
   futur: {
     ideia: "Futur I = werden (posição 2) + infinitivo (fim). Serve para promessas, planos firmes e suposições — mas o futuro do dia a dia é o PRESENTE + palavra de tempo.",
-    macete: "Morgen fahre ich (presente!) é o normal. “Ich werde…“ = promessa ou previsão; “Er wird krank sein“ = deve estar doente (suposição).",
+    macete: "Morgen fahre ich (presente!) é o normal. “Ich werde…” = promessa ou previsão; “Er wird krank sein” = deve estar doente (suposição).",
     visual: {head: ["uso", "exemplo"], rows: [["futuro normal (presente)", "Morgen [fahre] ich nach Berlin."], ["promessa / plano firme", "Ich [werde] Sie morgen [anrufen]."], ["previsão", "Es [wird] morgen [regnen]."], ["suposição (agora)", "Er [wird] im Stau [stehen]."]],
       nota: "werden: ich werde, du wirst, er wird, wir werden, ihr werdet, sie werden."},
     interativo: [{tipo: "troca", estados: [{rotulo: "dia a dia", de: "Morgen [rufe] ich Sie [an].", pt: "Amanhã ligo para o senhor."}, {rotulo: "promessa", de: "Ich [werde] Sie morgen [anrufen].", pt: "Vou ligar para o senhor amanhã (prometo)."}]},
@@ -84,7 +84,7 @@ Object.assign(GRAM_FICHAS, {
     ideia: "Para o que TERIA acontecido (e não aconteceu): hätte/wäre + particípio. É o “teria feito / teria ido”.",
     macete: "Perfekt com o auxiliar no Konjunktiv: habe → [hätte], bin → [wäre]. Com modal: hätte + infinitivo + modal (hätte kommen sollen).",
     visual: {head: ["Perfekt (aconteceu)", "Konjunktiv II passado (teria)"], rows: [["Ich [habe] angerufen.", "Ich [hätte] angerufen."], ["Ich [bin] gekommen.", "Ich [wäre] gekommen."], ["Ich [musste] gehen.", "Ich [hätte] gehen [müssen]."]],
-      nota: "Muito usado com wenn: “Wenn ich das gewusst hätte, wäre ich gekommen.“ (se eu soubesse, teria vindo)."},
+      nota: "Muito usado com wenn: “Wenn ich das gewusst hätte, wäre ich gekommen.” (se eu soubesse, teria vindo)."},
     interativo: [{tipo: "troca", estados: [{rotulo: "aconteceu", de: "Ich [bin] früher [gekommen].", pt: "Cheguei mais cedo."}, {rotulo: "teria", de: "Ich [wäre] früher [gekommen].", pt: "Eu teria chegado mais cedo."}]},
       {tipo: "complete", itens: [["Ich ___ dich angerufen. (teria, haben)", "hätte", "haben → hätte"], ["Wir ___ früher gekommen. (teríamos, sein)", "wären", "kommen → sein → wären"], ["Wenn ich das gewusst ___, … (tivesse)", "hätte", "wissen → haben"]]}],
     armadilha: {pt: "Teríamos chegado mais cedo.", errado: "Wir hätten früher gekommen.", certo: "Wir wären früher gekommen."},
@@ -98,7 +98,7 @@ Object.assign(GRAM_FICHAS, {
   },
   passiv2: {
     ideia: "Passiva com modal: modal (posição 2) + particípio + werden (fim). Passiva no Perfekt: ist + particípio + WORDEN (sem ge-).",
-    macete: "Modal: “muss [gemacht werden]“. Perfekt: “ist [gemacht worden]“ — o ge- some do worden para não confundir com o werden de “tornar-se” (geworden).",
+    macete: "Modal: “muss [gemacht werden]”. Perfekt: “ist [gemacht worden]” — o ge- some do worden para não confundir com o werden de “tornar-se” (geworden).",
     visual: {head: ["tempo", "exemplo", "sentido"], rows: [["presente", "Das Blut [wird] abgenommen.", "o sangue é colhido"], ["com modal", "Das Blut [muss] abgenommen [werden].", "precisa ser colhido"], ["Perfekt", "Das Blut [ist] abgenommen [worden].", "foi colhido"], ["modal no passado", "Das Blut [musste] abgenommen [werden].", "precisou ser colhido"]],
       nota: "worden = auxiliar da passiva; geworden = “tornou-se” (Er ist Arzt geworden)."},
     interativo: [{tipo: "troca", estados: [{rotulo: "com modal", de: "Der Patient [muss] operiert [werden].", pt: "O paciente precisa ser operado."}, {rotulo: "Perfekt", de: "Der Patient [ist] operiert [worden].", pt: "O paciente foi operado."}]},
@@ -116,7 +116,7 @@ Object.assign(GRAM_FICHAS, {
     ideia: "Alguns masculinos (pessoas e animais, muitos em -e, -ent, -ant, -ist) ganham -n/-en em TODOS os casos menos o nominativo singular.",
     macete: "Só o nominativo fica “limpo”: der Patient. O resto leva -en: den Patient[en], dem Patient[en], des Patient[en]. Lista curta: Patient, Kollege, Kunde, Junge, Herr, Mensch, Nachbar, Student, Name.",
     visual: {head: ["caso", "der Patient", "der Kollege", "der Herr"], rows: [["nominativo", "der Patient", "der Kollege", "der Herr"], ["acusativo", "den Patient[en]", "den Kollege[n]", "den Herr[n]"], ["dativo", "dem Patient[en]", "dem Kollege[n]", "dem Herr[n]"], ["genitivo", "des Patient[en]", "des Kollege[n]", "des Herr[n]"], ["plural", "die Patient[en]", "die Kollege[n]", "die Herr[en]"]],
-      nota: "Em cartas: “Sehr geehrter Herr Müller“ (nominativo), mas “an Herrn Müller“."},
+      nota: "Em cartas: “Sehr geehrter Herr Müller” (nominativo), mas “an Herrn Müller”."},
     interativo: [{tipo: "complete", itens: [["Ich untersuche jetzt den ___. (Patient)", "Patienten", "acusativo → -en"], ["Ich spreche mit dem ___. (Kollege)", "Kollegen", "dativo → -n"], ["Ich schreibe an Herr___ Müller.", "n", "Herrn"], ["Der ___ ist nett. (Nachbar)", "Nachbar", "nominativo: sem -n"]]}],
     armadilha: {pt: "Agora examino o paciente.", errado: "Ich untersuche jetzt den Patient.", certo: "Ich untersuche jetzt den Patienten."},
     exemplos: [["Ich frage den [Kollegen].", "Pergunto ao colega."], ["Das Zimmer des [Patienten] ist frei.", "O quarto do paciente está livre."], ["Kennst du den [Jungen]?", "Você conhece o menino?"]],
@@ -128,9 +128,9 @@ Object.assign(GRAM_FICHAS, {
   },
   lassen: {
     ideia: "lassen + infinitivo (sem zu) = mandar fazer (alguém faz por você) ou deixar/permitir.",
-    macete: "lassen funciona como modal: posição 2 + infinitivo no fim, SEM zu. “Ich [lasse] mein Auto [reparieren]“ = mando consertar.",
+    macete: "lassen funciona como modal: posição 2 + infinitivo no fim, SEM zu. “Ich [lasse] mein Auto [reparieren]” = mando consertar.",
     visual: {head: ["sentido", "exemplo"], rows: [["mandar fazer", "Ich [lasse] das Auto [reparieren]."], ["deixar/permitir", "[Lass] mich [helfen]!"], ["deixar (não levar)", "Ich [lasse] das Handy zu Hause."], ["Perfekt", "Ich [habe] das Auto reparieren [lassen]."]],
-      nota: "No Perfekt com outro verbo, lassen fica no infinitivo: “Ich habe mich impfen lassen“ (me vacinei)."},
+      nota: "No Perfekt com outro verbo, lassen fica no infinitivo: “Ich habe mich impfen lassen” (me vacinei)."},
     interativo: [{tipo: "troca", estados: [{rotulo: "eu faço", de: "Ich [schneide] mir die Haare.", pt: "Eu corto meu cabelo."}, {rotulo: "mando fazer", de: "Ich [lasse] mir die Haare [schneiden].", pt: "Corto o cabelo (no cabeleireiro)."}]},
       {tipo: "complete", itens: [["Ich lasse das Auto ___. (consertar)", "reparieren", "infinitivo sem zu"], ["___ mich das machen! (deixa, du)", "Lass", "imperativo de lassen"], ["Ich habe mich impfen ___.", "lassen", "Perfekt: lassen"]]}],
     armadilha: {pt: "Mando consertar o carro.", errado: "Ich lasse das Auto zu reparieren.", certo: "Ich lasse das Auto reparieren."},
@@ -171,7 +171,7 @@ Object.assign(GRAM_FICHAS, {
     ideia: "Para o mundo do “e se” (que não é real agora): o alemão troca o verbo por uma forma especial — wäre, hätte, könnte — ou usa würde + infinitivo.",
     macete: "sein → WÄRE, haben → HÄTTE, modais com trema (könnte, müsste), TODO o resto → WÜRDE + infinitivo. Os dois lados do “se” ficam no Konjunktiv.",
     visual: {head: ["real", "irreal (e se…)", "sentido"], rows: [["Ich bin reich.", "Ich [wäre] reich.", "eu seria"], ["Ich habe Zeit.", "Ich [hätte] Zeit.", "eu teria"], ["Ich kann kommen.", "Ich [könnte] kommen.", "eu poderia"], ["Ich fahre.", "Ich [würde] [fahren].", "eu iria"], ["Wenn ich Zeit habe, komme ich.", "Wenn ich Zeit [hätte], [würde] ich kommen.", "se eu tivesse, eu viria"]],
-      nota: "Conselho: “An deiner Stelle würde ich…“ / “Ich würde…“ (eu faria…)."},
+      nota: "Conselho: “An deiner Stelle würde ich…” / “Ich würde…” (eu faria…)."},
     interativo: [{tipo: "troca", estados: [{rotulo: "real (possível)", de: "Wenn ich Zeit [habe], [komme] ich.", pt: "Se eu tiver tempo, eu venho."}, {rotulo: "irreal (não tenho)", de: "Wenn ich Zeit [hätte], [würde] ich kommen.", pt: "Se eu tivesse tempo, eu viria."}]},
       {tipo: "complete", itens: [["Wenn ich reich ___, würde ich reisen. (sein)", "wäre", "sein → wäre"], ["Wenn ich mehr Zeit ___, würde ich mehr lernen. (haben)", "hätte", "haben → hätte"], ["An deiner Stelle ___ ich zum Arzt gehen.", "würde", "conselho → würde"], ["___ Sie mir helfen? (poderia)", "Könnten", "können → könnten"]]}],
     armadilha: {pt: "Se eu tivesse tempo, eu viria.", errado: "Wenn ich Zeit habe, würde ich kommen.", certo: "Wenn ich Zeit hätte, würde ich kommen."},
@@ -201,7 +201,7 @@ Object.assign(GRAM_FICHAS, {
     hospital: ["Der Patient [stellte] sich mit Fieber und Husten [vor].", "O paciente apresentou-se com febre e tosse."],
     conversa: ["O alemão tem dois passados com o mesmo sentido: Perfekt para conversar, Präteritum para escrever e contar. Nos livros que você lê na Leitura, quase tudo está no Präteritum.",
       "Os regulares são fáceis (-te). Os irregulares precisam ser decorados, mas são quase sempre os mesmos 50 verbos — e muitos você já reconhece de ouvir.",
-      "No Arztbrief: “Der Patient stellte sich … vor“, “Es zeigte sich …“, “Wir entließen den Patienten …“."],
+      "No Arztbrief: “Der Patient stellte sich … vor”, “Es zeigte sich …”, “Wir entließen den Patienten …”."],
     treino: [["Ele foi para casa.", "Er ging nach Hause."], ["Ela morava em Berlim.", "Sie wohnte in Berlin."], ["Ele chegou às oito.", "Er kam um acht Uhr."], ["Eu não sabia disso.", "Ich wusste das nicht."], ["Pegamos o ônibus.", "Wir nahmen den Bus."], ["O paciente chegou com dor no peito.", "Der Patient kam mit Brustschmerzen."], ["Ele me viu e riu.", "Er sah mich und lachte."], ["Eu pensava nisso.", "Ich dachte daran."]],
     erros: [["Er gehte nach Hause.", "Er ging nach Hause.", "gehen é irregular: ging."], ["Ich wohntest in Berlin.", "Ich wohnte in Berlin.", "ich no Präteritum: sem terminação extra."]]
   });
@@ -240,7 +240,7 @@ Object.assign(GRAM_FICHAS, {
     exemplos: [["Es [wird] [kalt].", "Está esfriando."], ["Ich [werde] es [versuchen].", "Vou tentar."], ["Die Wunde [wird] jeden Tag [verbunden].", "A ferida é enfaixada todo dia."]],
     hospital: ["Sagen Sie Bescheid, wenn Ihnen [schlecht] [wird].", "Avise se o senhor ficar enjoado."],
     conversa: ["Quando ouvir werden, não traduza logo: espere o fim da frase. É ele que decide entre “tornar-se”, “vai fazer” e “é feito”.",
-      "Essa dica serve também para ler laudos: “wurde … durchgeführt“ (foi realizado) é passiva; “wurde besser“ (melhorou) é tornar-se."],
+      "Essa dica serve também para ler laudos: “wurde … durchgeführt” (foi realizado) é passiva; “wurde besser” (melhorou) é tornar-se."],
     treino: [["Ele quer se tornar médico.", "Er will Arzt werden."], ["Está esfriando.", "Es wird kalt."], ["Vou tentar.", "Ich werde es versuchen."], ["Ele será operado amanhã.", "Er wird morgen operiert."], ["Está ficando escuro.", "Es wird dunkel."], ["A ferida é enfaixada todo dia.", "Die Wunde wird jeden Tag verbunden."], ["Ela ficou doente.", "Sie ist krank geworden."]],
     erros: [["Ich will Arzt bekommen.", "Ich will Arzt werden.", "tornar-se = werden."], ["Er ist operiert geworden.", "Er ist operiert worden.", "Passiva no Perfekt: worden."]]
   });
@@ -263,7 +263,7 @@ Object.assign(GRAM_FICHAS, {
     hospital: ["Darf ich mit Ihren [Angehörigen] sprechen?", "Posso falar com seus familiares?"],
     conversa: ["Em português também fazemos isso (“o doente”, “os feridos”), mas a palavra não muda. Em alemão ela continua se comportando como adjetivo: muda a terminação conforme o artigo e o caso.",
       "Por isso “ein Deutscher” (um alemão) e “der Deutsche” (o alemão): é a mesma diferença de “ein guter Arzt” × “der gute Arzt”.",
-      "No hospital, Angehörige (familiares) é a palavra do dia a dia: “Die Angehörigen wurden informiert.“"],
+      "No hospital, Angehörige (familiares) é a palavra do dia a dia: “Die Angehörigen wurden informiert.”"],
     treino: [["Falo com o familiar.", "Ich spreche mit dem Angehörigen."], ["Os familiares esperam lá fora.", "Die Angehörigen warten draußen."], ["Ele é um conhecido meu.", "Er ist ein Bekannter von mir."], ["Para adultos custa dez euros.", "Für Erwachsene kostet es zehn Euro."], ["Posso falar com seus familiares?", "Darf ich mit Ihren Angehörigen sprechen?"], ["O ferido foi levado ao hospital.", "Der Verletzte wurde ins Krankenhaus gebracht."], ["Ela é alemã.", "Sie ist Deutsche."]],
     erros: [["Ich spreche mit dem Angehörige.", "Ich spreche mit dem Angehörigen.", "Dativo → -en, como adjetivo."], ["Er ist ein Deutsche.", "Er ist ein Deutscher.", "ein + masculino → -er."]]
   });

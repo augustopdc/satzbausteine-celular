@@ -134,14 +134,14 @@ function trilhaBlitzButton(primary = false) {
 
 // ---------- Tela ----------
 /* O cartão do alto da Gramática. Devolve null quando a trilha acabou (aí vale a Aula de hoje de antes). */
-function trilhaHero(picks) {
+function trilhaHero(picks, infos = []) {
   const p = trilhaPlano();
   if (!p.next) return null;
   const t = GRAMMAR_BY_ID.get(p.next), bar = h("i"), rev = trilhaRevisar().length;
   setWidth(bar, p.done / p.total * 100);
   const alt = picks.filter(x => x.id !== p.next).slice(0, 2);
   return [h("div", {class: "aula-hero trilha-hero"},
-      h("p", {class: "label", text: "Trilha de gramática · tópico " + (p.done + 1) + " de " + p.total + " · " + gramLevelOf(p.next)}),
+      h("p", {class: "label", text: "Próxima aula · " + (p.done + 1) + " de " + p.total + " · " + gramLevelOf(p.next)}),
       h("h2", {class: "aula-title", text: t.title}),
       h("p", {class: "muted", text: t.short}),
       h("div", {class: "trilha-bar", "aria-hidden": "true"}, bar),
@@ -152,24 +152,30 @@ function trilhaHero(picks) {
         h("button", {class: "quiet small", type: "button", onclick: () => trilhaPular(p.next)}, "Já sei este"),
         h("button", {class: "quiet small", type: "button", onclick: renderGrammarTables}, "Tabelas de consulta"),
         trilha.blitz ? trilhaBlitzButton() : null)),
-    alt.length ? h("div", {class: "aula-alt"}, h("span", {class: "muted small-text", text: "Ou:"}),
-      ...alt.map(x => h("button", {class: "chip", type: "button", title: x.why, onclick: () => startAula(x.id, x.why)}, GRAMMAR_BY_ID.get(x.id).title))) : null];
+    alt.length ? h("details", {class: "trilha-outros", open: alt.some(x => infos.some(info => info.t.id === x.id && info.errs))}, h("summary", {text: "Outras sugestões"}),
+      h("div", {class: "aula-alt"}, ...alt.map(x => h("button", {class: "chip", type: "button", title: x.why, onclick: () => startAula(x.id, x.why)}, GRAMMAR_BY_ID.get(x.id).title)))) : null];
 }
 /* A ordem inteira, recolhida, no fim da lista. */
 function trilhaLista() {
   const path = gramData().path || {}, ids = trilhaIds(), next = ids.find(id => !path[id]);
-  const rows = [];
-  let level = "";
-  ids.forEach((id, k) => {
-    const l = gramLevelOf(id), t = GRAMMAR_BY_ID.get(id), x = path[id];
-    if (l !== level) { level = l; rows.push(h("p", {class: "label trilha-level", text: l})); }
-    rows.push(h("button", {class: "gram-row" + (id === next ? " trilha-now" : ""), type: "button", onclick: () => trilhaAula(id)},
-      h("span", {class: "gram-row-main"}, h("b", {text: (k + 1) + ". " + t.title})),
-      h("span", {class: "gram-row-side"}, h("span", {class: "muted small-text", text: x ? (x.skip ? "Já sabia" : "Aula feita") : id === next ? "Próximo" : ""}))));
+  // A lista fechada só precisa da contagem. Monte os botões uma vez ao abrir.
+  const list = h("details", {class: "gram-family trilha-lista"},
+    h("summary", null, h("b", {text: "A trilha em ordem"}), h("span", {class: "muted small-text", text: ids.filter(id => path[id]).length + " de " + ids.length})));
+  list.addEventListener("toggle", function populate() {
+    if (!list.open) return;
+    list.removeEventListener("toggle", populate);
+    const rows = [];
+    let level = "";
+    ids.forEach((id, k) => {
+      const l = gramLevelOf(id), t = GRAMMAR_BY_ID.get(id), x = path[id];
+      if (l !== level) { level = l; rows.push(h("p", {class: "label trilha-level", text: l})); }
+      rows.push(h("button", {class: "gram-row" + (id === next ? " trilha-now" : ""), type: "button", onclick: () => trilhaAula(id)},
+        h("span", {class: "gram-row-main"}, h("b", {text: (k + 1) + ". " + t.title})),
+        h("span", {class: "gram-row-side"}, h("span", {class: "muted small-text", text: x ? (x.skip ? "Já sabia" : "Aula feita") : id === next ? "Próximo" : ""}))));
+    });
+    list.append(h("div", {class: "gram-rows"}, ...rows));
   });
-  return h("details", {class: "gram-family trilha-lista"},
-    h("summary", null, h("b", {text: "A trilha em ordem"}), h("span", {class: "muted small-text", text: ids.filter(id => path[id]).length + " de " + ids.length})),
-    h("div", {class: "gram-rows"}, ...rows));
+  return list;
 }
 /* Botões do fim da aula. */
 function trilhaFim(id) {

@@ -5,7 +5,7 @@
    história sua, conferida por regra e pelo corretor). Nada fica trancado: dá para pular de passo e de etapa à vontade.
    Progresso em progress.practice.menschen = {passos: {"1-padaria": quando terminou}, words: {alemão: {b, due, n, w, at}}}. */
 const MS_WORD_DAYS = [0, 1, 3, 7, 14, 30, 60, 120];
-const MS_PHASES = {sobre: "Do que trata", palavras: "Palavras", ouvir: "Ouvir", regra: "A regra", produzir: "Produzir", usar: "Sua vez"};
+const MS_PHASES = {sobre: "Do que trata", palavras: "Palavras", ouvir: "Ouvir", regra: "A regra", produzir: "Produzir", usar: "Sua vez", escuta: "Escuta", mix: "Frases misturadas"};
 const MS_PRODUCE = 5;
 
 // ---------- Progresso (sincroniza com o celular) ----------
@@ -20,6 +20,8 @@ function sanitizeMenschen(src) {
   const out = {passos: {}, words: {}, rev: {}};
   if (!src || typeof src !== "object") return out;
   if (typeof sanitizeMsRev === "function") out.rev = sanitizeMsRev(src.rev);
+  const cad = typeof sanitizeMsCad === "function" ? sanitizeMsCad(src.cad) : {};
+  if (Object.keys(cad).length) out.cad = cad;
   for (const [k, v] of Object.entries(src.passos || {})) if (/^\d{1,2}-[a-z0-9]{1,20}$/.test(k) && Number(v) > 0) out.passos[k] = Number(v);
   for (const [k, s] of Object.entries(src.words || {})) {
     if (!k.trim() || k.length > 80 || !s || typeof s !== "object") continue;
@@ -34,6 +36,7 @@ function mergeMenschen(local, incoming) {
   for (const [k, v] of Object.entries(inc.passos)) out.passos[k] = Math.max(out.passos[k] || 0, v);
   for (const [k, s] of Object.entries(inc.words)) if (!out.words[k] || s.at > out.words[k].at) out.words[k] = s;
   if (typeof mergeMsRev === "function") out.rev = mergeMsRev(out.rev, inc.rev);
+  if (out.cad || inc.cad) out.cad = mergeMsCad(out.cad, inc.cad);
   return out;
 }
 function msPassoKey(n, id) { return n + "-" + id; }
@@ -176,7 +179,8 @@ function msGoPhase(j) {
   P.res = null;
   P.busy = false;
   msStageLast = "";
-  if (P.phases[P.i] === "fim" && !P.review && !P.mix) { msState().passos[msPassoKey(P.n, P.id)] = Date.now(); saveProgress(); }
+  msRemember(P);
+  if (P.phases[P.i] === "fim" && P.id) { msState().passos[msPassoKey(P.n, P.id)] = Date.now(); saveProgress(); }
   msRenderPasso();
   window.scrollTo({top: 0});
   const el = $("msInput");
@@ -185,23 +189,25 @@ function msGoPhase(j) {
 function msNext() { if (menschen.passo) msGoPhase(menschen.passo.i + 1); }
 function msNextButton(label, primary = true) {
   const P = menschen.passo, next = P.phases[P.i + 1];
-  return h("button", {class: "ms-next" + (primary ? " primary" : ""), type: "button", onclick: msNext}, label || (next === "fim" ? "Terminar o passo" : "Próximo: " + MS_PHASES[next]));
+  return h("button", {class: "ms-next" + (primary ? " primary" : ""), type: "button", onclick: msNext}, label || (next === "fim" ? (P.id ? "Terminar o passo" : "Ver o resultado") : "Próximo: " + MS_PHASES[next]));
 }
 function msPassoView(box) {
   const P = menschen.passo, l = msLessonData(P.n);
-  const p = P.review || P.mix ? null : l.passos.find(x => x.id === P.id), cur = P.phases[P.i];
+  const p = !P.id ? null : l.passos.find(x => x.id === P.id), cur = P.phases[P.i];
   const k = p ? l.passos.indexOf(p) : -1;
   // Trilho de etapas: círculo (check nas feitas, número nas outras) + nome, ligados por um fio.
-  const nav = !p ? null : h("ol", {class: "aula-nav ms-nav", "aria-label": "Etapas do passo"}, ...P.phases.filter(x => x !== "fim").map((x, j) =>
-    h("li", {class: (j < P.i ? "done" : "") + (j === P.i ? " here" : "")}, h("button", {type: "button", "aria-current": j === P.i ? "step" : null, onclick: () => msGoPhase(j)},
+  const nav = !p && !P.combo ? null : h("ol", {class: "aula-nav ms-nav", "aria-label": "Etapas do passo"}, ...P.phases.filter(x => x !== "fim").map((x, j) =>
+    h("li", {class: (j < P.i ? "done" : "") + (j === P.i ? " here" : "")}, h("button", {type: "button", "aria-current": j === P.i ? "step" : null, disabled: !!P.combo, onclick: () => msGoPhase(j)},
       h("span", {class: "ms-nav-n", "aria-hidden": "true"}, j < P.i ? icon("check", 12) : String(j + 1)), h("span", {class: "ms-nav-label", text: MS_PHASES[x]})))));
   const head = h("div", {class: "ms-passo-head"},
-    msHeadTop(l, p ? p.pag : "", () => msClosePasso()),
+    p && msHasPages() ? msHeadTop(l, "Abrir a apostila", () => msClosePasso(), () => { const b = msPassoBook(l, p), s = b.kb.length ? "kb" : "ab"; msBookOpen(l, s, b[s][0] || l[s][0]); }) : msHeadTop(l, p ? p.pag : "", () => msClosePasso()),
     h("p", {class: "ms-kicker", text: p ? "Passo " + (k + 1) + " de " + l.passos.length : "Revisão"}),
-    h("h2", {class: "ms-passo-title", text: p ? p.titulo : P.mix ? "Revisão misturada" : "Palavras para revisar"}), nav);
-  const body = cur === "fim" ? msPassoEnd(l, p) : cur === "mix" ? msPhMix()
+    h("h2", {class: "ms-passo-title", text: p ? p.titulo : P.combo ? "Revisão do curso" : P.mix ? "Revisão misturada" : "Palavras para revisar"}), nav);
+  const body = cur === "fim" ? msPassoEnd(l, p) : cur === "mix" ? msPhMix() : cur === "escuta" ? msPhEscuta()
     : {sobre: msPhSobre, palavras: msPhPalavras, ouvir: msPhOuvir, regra: msPhRegra, produzir: msPhProduzir, usar: msPhUsar}[cur](l, p);
-  fill(box, head, body);
+  // A página do livro acompanha as etapas de entender; nas de produzir ela daria a resposta.
+  const aside = p && ["sobre", "ouvir", "regra"].includes(cur) ? msBookAside(l, p) : null;
+  fill(box, head, h("div", {class: "ms-lay" + (aside ? " with-page" : "")}, body, aside));
   if (cur === "ouvir") msMountOuvir(l, p);
 }
 
@@ -325,10 +331,10 @@ function msPhOuvir(l, p) {
   if (!P.faixa || !list.some(f => f.id === P.faixa)) P.faixa = list[0].id;
   return h("div", {class: "aula-step ms-ouvir"},
     list.length > 1 ? h("div", {class: "chips ms-faixa-chips", role: "group", "aria-label": "Áudios deste passo"}, ...list.map(f =>
-      h("button", {class: "chip", type: "button", "aria-pressed": String(f.id === P.faixa), onclick: () => { msStop(); P.faixa = f.id; msRenderPasso(); }},
+      h("button", {class: "chip", type: "button", "aria-pressed": String(f.id === P.faixa), onclick: () => { msStop(); P.faixa = f.id; P.tell = null; msRenderPasso(); }},
         h("span", {class: "ms-track-book", text: f.id.startsWith("kb") ? "KB" : "AB"}), " " + f.label))) : null,
     h("div", {id: "msPlayer"}),
-    h("div", {class: "row ms-foot"}, msNextButton(null, !!menschen.heard)));
+    h("div", {id: "msOuvirFoot", class: "row ms-foot"}, msNextButton(null, false)));
 }
 function msMountOuvir(l, p) {
   const P = menschen.passo, f = p.faixas.find(x => x[0] === P.faixa) || p.faixas[0];
@@ -345,21 +351,21 @@ function msRuleLegend(aula) {
 }
 function msRuleBlock(b, topic) {
   if (b.tipo === "fala") return h("p", {class: "mr-fala"}, ...fichaMark(b.texto));
-  if (b.tipo === "macete") return h("div", {class: "fx-macete"}, h("span", {class: "fx-macete-tag", text: "Macete"}), h("p", null, ...fichaMark(b.texto)));
+  if (b.tipo === "macete") return h("div", {class: "fx-macete"}, h("span", {class: "fx-macete-tag", text: "Para não esquecer"}), h("p", null, ...fichaMark(b.texto)));
   if (b.tipo === "lado") return h("div", {class: "mr-lado"},
     h("p", {class: "mr-lado-head", "aria-hidden": "true"}, h("span", {text: "Em português"}), h("span", {text: "Em alemão"})),
     ...b.itens.map(([pt, de]) => h("div", {class: "mr-lado-row"}, h("p", {class: "mr-pt"}, ...fichaMark(pt)),
       h("p", {class: "mr-de", lang: "de"}, h("span", null, ...fichaMark(de)), fichaHear(de)))));
   if (b.tipo === "tabela") return fichaTable(b);
-  if (b.tipo === "erro") return h("div", {class: "trap"}, h("b", {text: "O erro de quem fala português"}),
-    h("p", {class: "trap-pt"}, "Você quer dizer: ", h("i", {text: "“" + b.pt + "”"})),
-    h("p", {class: "trap-wrong", lang: "de"}, h("span", {text: "✗ "}), b.errado),
-    h("p", {class: "trap-right", lang: "de"}, h("span", {text: "✓ "}), ...fichaMark(b.certo), fichaHear(b.certo)),
-    h("p", {class: "mr-porque"}, ...fichaMark(b.porque)));
+  if (b.tipo === "erro") return h("div", {class: "mr-erro"},
+    h("p", {class: "mr-fala"}, "Para dizer ", h("i", {text: "“" + b.pt + "”"}), ":"),
+    h("div", {class: "fx-par"}, h("p", {class: "fx-par-no"}, h("small", {text: "Não diga"}), h("span", {lang: "de", text: b.errado})),
+      h("p", {class: "fx-par-ok"}, h("small", {text: "Diga"}), h("span", {lang: "de"}, ...fichaMark(b.certo)), fichaHear(b.certo))),
+    h("p", {class: "mr-fala"}, ...fichaMark(b.porque)));
   return fichaWidget(b, topic);
 }
 function msRuleIdea(idea, k, total, topic) {
-  return h("section", {class: "mr-ideia"},
+  return h("section", {class: "mr-ideia fx-sec fx-regra"},
     h("h3", {class: "mr-titulo"}, h("span", {class: "mr-num", "aria-label": "Ideia " + (k + 1) + " de " + total, text: String(k + 1)}), h("span", null, ...fichaMark(idea.titulo))),
     ...idea.blocos.map(b => msRuleBlock(b, topic)));
 }
@@ -649,6 +655,7 @@ function msPhUsar(l, p) {
 }
 function msPassoEnd(l, p) {
   const P = menschen.passo;
+  if (P.combo) return msComboEnd();
   if (P.review) return msDrillEnd(P.drill);
   if (P.mix) return msMixEnd();
   const fechoOn = typeof msFechoOpen === "function" && !!l.conversa && convAvailable();
@@ -661,6 +668,7 @@ function msPassoEnd(l, p) {
       P.words.n && pr && pr.n ? " · " : null,
       pr && pr.n ? ["Frases: ", h("b", {text: pr.ok + " de " + pr.n})] : null) : null,
     p.frases && p.frases.length && typeof msRevEntry === "function" && msRevEntry(l, p) ? h("p", {class: "muted small-text", text: "As frases deste passo voltam na revisão misturada " + msRevWhen(msRevEntry(l, p).due) + ", junto com as de outros passos."}) : null,
+    msCadNode(l, p),
     !next && fechoOn ? h("p", {class: "muted small-text", text: "Você fez todos os passos. Falta fechar a lição falando: 5 minutos de conversa sobre o tema."}) : null,
     h("div", {class: "row"},
       !next && fechoOn ? h("button", {class: "primary", type: "button", onclick: () => msFechoOpen(l)}, iconText("chat", "Fechar a lição falando")) : null,
@@ -669,37 +677,51 @@ function msPassoEnd(l, p) {
 }
 
 // ---------- A página da lição ----------
+/* Um cabeçalho só: o nome da lição, o próximo passo com a ação principal e a página do livro. Embaixo, o caminho da lição e,
+   ao lado, o que revisar hoje. */
 function msAulaHome(l, blocks) {
-  const next = msNextPasso(l), doneN = l.passos.filter(p => msPassoDone(l.n, p.id)).length, due = msDueWords().length;
+  const next = msNextPasso(l), doneN = l.passos.filter(p => msPassoDone(l.n, p.id)).length, total = l.passos.length;
   const fecho = typeof msFechoItem === "function" ? msFechoItem(l) : null;
   const fechoTodo = !!fecho && !next && convAvailable() && !msFechoBest(l.n);
-  const hero = h("div", {class: "panel ms-hero"},
-    next ? [
-      h("p", {class: "ms-kicker", text: doneN ? "Continue de onde parou · " + doneN + " de " + l.passos.length + " passos feitos" : "Comece por aqui · a lição tem " + l.passos.length + " passos, na ordem do livro"}),
-      h("h3", {class: "ms-hero-title", text: "Passo " + (l.passos.indexOf(next) + 1) + " · " + next.titulo}),
-      h("p", {class: "muted small-text", text: next.pag}),
-      h("p", {class: "ms-hero-sobre", text: next.sobre}),
-      h("button", {class: "primary", type: "button", onclick: () => msOpenPasso(l.n, next.id)}, iconText("play", doneN ? "Continuar" : "Começar a aula"))]
-    : [h("p", {class: "ms-kicker", text: "Lição completa"}),
-      h("h3", {class: "ms-hero-title", text: "Você fez os " + l.passos.length + " passos da Lektion " + l.n}),
-      h("p", {class: "muted", text: fechoTodo ? "Falta só usar tudo isso falando: uma conversa de 5 minutos sobre o tema da lição, e o app marca o que você usar."
-        : "Revise as palavras, refaça um passo quando quiser e marque a próxima lição quando a aula do curso chegar lá."}),
-      fechoTodo ? h("button", {class: "primary", type: "button", onclick: () => msFechoOpen(l)}, iconText("chat", "Fechar a lição falando")) : null],
-    msBarNode(doneN / l.passos.length * 100));
+  const at = next ? msStoppedAt(l.n, next) : null, isCur = l.n === msCurrent();
+  const b = next ? msPassoBook(l, next) : null, page = (b && b.kb[0]) || (l.kb && l.kb[0]);
+  const hero = h("section", {class: "ms-hero"},
+    h("div", {class: "ms-hero-main"},
+      h("p", {class: "ms-kicker", text: "Lektion " + l.n + (isCur ? ", a sua lição agora" : "")}),
+      h("h2", {class: "ms-title", lang: "de", text: l.titulo}),
+      h("p", {class: "ms-hero-tema", text: l.tema}),
+      h("div", {class: "ms-hero-next"},
+        next ? [
+          h("p", {class: "ms-hero-title"}, h("span", {text: "Passo " + (l.passos.indexOf(next) + 1) + " de " + total}), h("b", {text: next.titulo})),
+          h("p", {class: "ms-hero-sobre", text: next.sobre}),
+          at ? h("p", {class: "muted small-text", text: "Você parou em “" + at.label + "”."}) : null]
+        : [h("p", {class: "ms-hero-title"}, h("b", {text: "Você fez os " + total + " passos"})),
+          h("p", {class: "ms-hero-sobre", text: fechoTodo ? "Falta usar tudo isso falando: 5 minutos de conversa sobre o tema da lição."
+            : "Leia o resumo antes da aula, refaça um passo quando quiser e passe para a próxima lição quando o curso chegar lá."})],
+        h("div", {class: "row"},
+          next ? h("button", {class: "primary", type: "button", onclick: () => msOpenPasso(l.n, next.id, at ? at.k : 0)}, iconText("play", at || doneN ? "Continuar" : "Começar a lição"))
+            : fechoTodo ? h("button", {class: "primary", type: "button", onclick: () => msFechoOpen(l)}, iconText("chat", "Fechar a lição falando")) : null,
+          isCur ? null : h("button", {class: "small", type: "button", onclick: () => msSetLesson(l.n)}, "Estou nesta lição")),
+        h("div", {class: "ms-hero-prog"}, msBarNode(doneN / total * 100), h("span", {class: "muted small-text", text: doneN + " de " + total + " passos"})))),
+    msHasPages() && page ? h("button", {class: "ms-hero-page", type: "button", "aria-label": "Abrir o Kursbuch na página " + page, onclick: () => msBookOpen(l, "kb", page)},
+      msPageImg(msPageId(msBookKey(l, "kb"), page), ""), h("span", {class: "ms-hero-page-tag"}, iconText("book", "Kursbuch, p. " + page))) : null);
   const list = h("ol", {class: "ms-passos", "aria-label": "Passos da lição"}, ...l.passos.map((p, k) => {
-    const done = msPassoDone(l.n, p.id);
-    return h("li", null, h("button", {class: "ms-passo" + (done ? " done" : "") + (p === next ? " next" : ""), type: "button", onclick: () => msOpenPasso(l.n, p.id)},
+    const done = msPassoDone(l.n, p.id), stop = done ? null : msStoppedAt(l.n, p);
+    return h("li", null, h("button", {class: "ms-passo" + (done ? " done" : "") + (p === next ? " next" : ""), type: "button", onclick: () => msOpenPasso(l.n, p.id, stop ? stop.k : 0)},
       h("span", {class: "ms-passo-n"}, done ? icon("check", 16) : String(k + 1)),
-      h("span", {class: "ms-passo-txt"}, h("b", {text: p.titulo}), h("span", {class: "muted small-text", text: p.pag}))));
-  }), fecho);
-  const review = due ? h("div", {class: "panel ms-review"},
-    h("p", null, h("b", {text: String(due)}), " " + (due === 1 ? "palavra para revisar hoje" : "palavras para revisar hoje")),
-    h("button", {type: "button", onclick: msOpenReview}, iconText("repeat", "Revisar agora"))) : null;
+      h("span", {class: "ms-passo-txt"}, h("b", {text: p.titulo}), h("span", {class: "muted small-text", text: stop ? "Parou em “" + stop.label + "”" : p.pag})),
+      msCadDone(l.n, p.id) ? h("span", {class: "ms-cad-tag"}, icon("notebook", 15), "Caderno feito") : null));
+  }), fecho, l.n === 1 ? h("li", null, h("button", {class: "ms-passo ms-album-item", type: "button", onclick: () => msAlbumGo(1)},
+    h("span", {class: "ms-passo-n"}, icon("users", 16)),
+    h("span", {class: "ms-passo-txt"}, h("b", {text: "Álbum de família"}), h("span", {class: "muted small-text", text: "Extra: apresente os seus avós com uma foto"})))) : null);
   const all = h("details", {class: "ms-all"}, h("summary", null, h("b", {text: "Tudo da Lektion " + l.n}),
-    h("span", {class: "muted small-text", text: "metas, frases, gramática, áudios, palavras e conversa, sem ordem"})), h("div", {class: "ms-grid"}, ...blocks));
-  const mixPanel = typeof msMixPanel === "function" ? msMixPanel() : null;
-  const revGrid = mixPanel || review ? h("div", {class: "ms-rev-grid"}, mixPanel, review) : null;
-  return [h("div", {class: "ms-home"}, hero, h("div", {class: "panel ms-passos-box"}, h("h3", {text: "Os passos"}), list), revGrid), all];
+    h("span", {class: "muted small-text", text: "Metas, frases, gramática, áudios, palavras e conversa"})), h("div", {class: "ms-grid"}, ...blocks));
+  return [hero, h("div", {class: "ms-home"},
+    h("section", {class: "ms-passos-box"}, h("h3", {text: "O caminho da lição"}), list),
+    h("div", {class: "ms-side"}, msComboPanel(), msFolha(l),
+      msHasPages() ? h("section", {class: "panel ms-review ms-books"}, h("div", null, h("h3", {text: "Apostilas"}), h("p", {class: "muted small-text", text: msPages(l)})),
+        h("div", {class: "row"}, h("button", {class: "small", type: "button", onclick: () => msBookOpen(l, "kb", l.kb[0])}, "Kursbuch"),
+          h("button", {class: "small", type: "button", onclick: () => msBookOpen(l, "ab", l.ab[0])}, "Arbeitsbuch"))) : null)), all];
 }
 function msBarNode(pct) {
   const fillBar = h("span");

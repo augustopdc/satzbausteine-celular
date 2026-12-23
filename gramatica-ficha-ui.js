@@ -123,7 +123,7 @@ function fichaTroca(w) {
   };
   show(0);
   return h("div", {class: "fx-widget fx-troca"},
-    h("p", {class: "fx-wlabel", text: "Toque para comparar"}),
+    h("p", {class: "fx-wlabel", text: "Toque nas opções e veja o que muda"}),
     h("div", {class: "segmented seg fx-seg", role: "group"}, ...tabs),
     h("div", {class: "fx-troca-box"}, line, h("div", {class: "fx-troca-foot"}, pt,
       h("button", {class: "icon-btn quiet fx-hear", type: "button", "aria-label": "Ouvir", title: "Ouvir", onclick: () => fichaSay(w.estados[k].de)}, icon("volume", 16)))));
@@ -170,7 +170,7 @@ function fichaComplete(w, topicId) {
     return h("li", null, h("span", {lang: "de", class: "fx-gapline"}, ...fichaMark(antes), input, go, ...fichaMark(after),
       /\([^)]*\)\s*$/.test(depois || "") ? h("span", {class: "fx-gaphint", lang: "pt-BR", text: " " + depois.match(/\([^)]*\)\s*$/)[0].trim()}) : null), res);
   });
-  return h("div", {class: "fx-widget fx-complete"}, h("p", {class: "fx-wlabel"}, ...(w.rotulo ? fichaMark(w.rotulo) : ["Complete digitando (Enter confere)"])), h("ol", null, ...rows));
+  return h("div", {class: "fx-widget fx-complete"}, h("p", {class: "fx-wlabel"}, ...(w.rotulo ? fichaMark(w.rotulo) : ["Digite o que falta e aperte Enter"])), h("ol", null, ...rows));
 }
 function fichaRevelar(w) {
   return h("div", {class: "fx-widget fx-revelar"}, h("p", {class: "fx-wlabel", text: "Diga em alemão, depois toque para conferir"}),
@@ -188,42 +188,59 @@ function fichaWidget(w, topicId) {
 }
 
 // ---------- A ficha inteira ----------
+/* Cabeçalho que é um gênero (der (m), feminino, pl…) ganha a cor fixa dele. */
+function fichaGender(head) {
+  const x = String(head).trim();
+  return /^(der \(m\)|masculino|m)$/.test(x) ? "g-m" : /^(die \(f\)|feminino|f)$/.test(x) ? "g-f" : /^(das \(n\)|neutro|n)$/.test(x) ? "g-n" : /^(die \(pl\)|plural|pl)$/.test(x) ? "g-p" : null;
+}
 function fichaTable(v) {
   if (!v) return null;
   const cell = (x, tag) => {
     const marked = /\[|\{[mnfpvx]\|/.test(x);
-    const c = h(tag, {lang: marked ? "de" : null, class: marked ? "fx-live" : null}, ...fichaMark(x));
+    const c = h(tag, {lang: marked ? "de" : null, class: (marked ? "fx-live" : "") + (tag === "td" && fichaStrip(x).length <= 14 ? " fx-curta" : "") || null}, ...fichaMark(x));
     if (marked) { c.tabIndex = 0; c.title = "Tocar para ouvir"; c.addEventListener("click", () => fichaSay(x)); c.addEventListener("keydown", e => { if (e.key === "Enter") fichaSay(x); }); }
     return c;
   };
   return h("div", {class: "fx-visual"},
     h("div", {class: "gram-table-scroll"}, h("table", {class: "gram-table fx-table"},
-      h("thead", null, h("tr", null, ...v.head.map(x => h("th", {text: x})))),
+      h("thead", null, h("tr", null, ...v.head.map(x => h("th", {class: fichaGender(x), text: x})))),
       h("tbody", null, ...v.rows.map(r => h("tr", null, ...r.map((x, k) => cell(x, k ? "td" : "th"))))))),
-    v.nota ? h("p", {class: "fx-nota small-text"}, icon("info", 14), h("span", {text: v.nota})) : null);
+    v.nota ? h("p", {class: "fx-nota small-text"}, icon("info", 14), h("span", null, ...fichaMark(v.nota))) : null);
 }
-/* full = página do tópico (tudo); senão, a versão do passo Entender da aula (sem a lista de treino). */
-function fichaNodes(t, full = true) {
+/* Uma parte da ficha, com título: a página é lida na ordem em que se aprende. */
+function fichaSec(kind, title, ...nodes) {
+  const list = nodes.flat().filter(Boolean);
+  return list.length ? h("section", {class: "fx-sec fx-sec-" + kind}, h("h3", {text: title}), ...list) : null;
+}
+function fichaExemplo(de, pt, tagText = "") {
+  return h("div", {class: "fx-ex"}, fichaHear(de),
+    h("div", null, h("p", {class: "fx-ex-de", lang: "de"}, ...fichaMark(de)), h("p", {class: "muted small-text", text: pt})),
+    tagText ? h("span", {class: "fx-ex-tag", text: tagText}) : null);
+}
+/* A ordem é a do aprendizado: a regra → a armadilha → comparar → frases prontas → agora você. full = página do tópico
+   (a ideia já está no cabeçalho dela); senão, o passo Entender da aula e a janela de consulta. diagram = desenho da frase. */
+function fichaNodes(t, full = true, diagram = null) {
   const f = fichaOf(t.id);
   if (!f) return null;
-  const a = f.armadilha;
+  const a = f.armadilha, widgets = f.interativo || [];
   return [
-    h("div", {class: "fx-head"},
-      h("p", {class: "fx-ideia", text: f.ideia}),
-      h("div", {class: "fx-macete"}, h("span", {class: "fx-macete-tag", text: "Macete"}), h("p", {text: f.macete}))),
-    fichaTable(f.visual),
-    a ? h("div", {class: "trap"}, h("b", {text: "A armadilha do português"}),
-      a.pt ? h("p", {class: "trap-pt"}, "Em português: ", h("i", {text: "“" + a.pt + "”"})) : null,
-      h("p", {class: "trap-wrong", lang: "de"}, h("span", {text: "✗ "}), a.errado),
-      h("p", {class: "trap-right", lang: "de"}, h("span", {text: "✓ "}), a.certo, fichaHear(a.certo))) : null,
-    ...(f.interativo || []).map(w => fichaWidget(w, t.id)),
-    h("div", {class: "fx-examples"}, ...(f.exemplos || []).map(([de, pt]) => h("div", {class: "fx-ex"}, fichaHear(de),
-      h("div", null, h("p", {class: "fx-ex-de", lang: "de"}, ...fichaMark(de)), h("p", {class: "muted small-text", text: pt}))))),
-    f.hospital ? h("div", {class: "gram-clinic"}, h("b", {class: "label", text: "No hospital"}),
-      h("p", {class: "gram-clinic-de", lang: "de"}, ...fichaMark(f.hospital[0]), fichaHear(f.hospital[0])), h("p", {class: "muted small-text", text: f.hospital[1]})) : null,
-    f.conversa && f.conversa.length ? h("details", {class: "fx-calma"},
-      h("summary", null, h("b", {text: "Explicando com calma"}), h("span", {class: "muted small-text", text: "o porquê, como numa aula"})),
-      ...f.conversa.map(p => h("p", {text: p}))) : null
+    full ? null : h("p", {class: "fx-ideia"}, ...fichaMark(f.ideia)),
+    fichaSec("regra", "A regra", diagram,
+      h("div", {class: "fx-regra"}, fichaTable(f.visual),
+        h("div", {class: "fx-macete"}, h("span", {class: "fx-macete-tag", text: "Para não esquecer"}), h("p", null, ...fichaMark(f.macete)))),
+      f.conversa && f.conversa.length ? h("details", {class: "fx-calma"},
+        h("summary", null, h("b", {text: "Explicando com calma"}), h("span", {class: "muted small-text", text: "o porquê, como numa aula"})),
+        ...f.conversa.map(p => h("p", null, ...fichaMark(p)))) : null),
+    a ? fichaSec("trap", "Onde o português atrapalha",
+      a.pt ? h("p", {class: "trap-pt"}, "Você pensa: ", h("i", {text: "“" + a.pt + "”"})) : null,
+      h("div", {class: "fx-par"},
+        h("p", {class: "fx-par-no"}, h("small", {text: "Não diga"}), h("span", {lang: "de", text: a.errado})),
+        h("p", {class: "fx-par-ok"}, h("small", {text: "Diga"}), h("span", {lang: "de", text: a.certo}), fichaHear(a.certo)))) : null,
+    fichaSec("troca", "Compare", widgets.filter(w => w.tipo === "troca").map(w => fichaWidget(w, t.id))),
+    fichaSec("frases", "Em frases de verdade", h("div", {class: "fx-examples"},
+      ...(f.exemplos || []).map(([de, pt]) => fichaExemplo(de, pt)),
+      f.hospital ? fichaExemplo(f.hospital[0], f.hospital[1], "No hospital") : null)),
+    fichaSec("voce", "Agora você", widgets.filter(w => w.tipo !== "troca").map(w => fichaWidget(w, t.id)))
   ].filter(Boolean);
 }
 /* Frases de treino da ficha no formato de cartão (para a aula): id G-…, sem entrar no catálogo nem no FSRS. */

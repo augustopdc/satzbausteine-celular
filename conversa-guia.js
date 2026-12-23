@@ -213,7 +213,7 @@ function guiaSummaryNode() {
     h("p", null, "Você disse ", h("b", {text: guia.ditas.size + " de " + g.frases.length}), " frases da aula", p.n ? [" e acertou ", h("b", {text: p.ok + " de " + p.n}), " falas."] : "."),
     p.rep ? h("p", {text: plural(p.rep, "correção repetida certo", "correções repetidas certo") + " na hora."}) : null,
     p.n && before && before.guia.n ? h("p", {class: "muted", text: "Falas certas: " + pct(before.guia) + " na aula anterior, " + pct(p) + " hoje."}) : null,
-    h("button", {type: "button", onclick: () => openConversaTopic(guiaTopic(prox))}, "Próxima aula: " + prox.pt));
+    h("button", {class: falaVoltaButton() ? "" : "primary", type: "button", onclick: () => openConversaTopic(guiaTopic(prox))}, "Próxima aula: " + prox.pt));
 }
 /* Saiu sem Terminar: a aula conta mesmo assim (sem o resumo dos erros da IA). */
 function guiaGuardar() {
@@ -234,8 +234,9 @@ function guiaSetupNode() {
   const list = convData().sessions, prox = guiaProxima(list), done = new Set(guiaSessoes(list).map(s => s.guia.id));
   const ok = liveOn() || !!(conv.status && conv.status.installed), abrir = a => openConversaTopic(guiaTopic(a));
   return h("section", {class: "panel guia-card"},
-    h("h2", {text: "Aula falada: " + prox.pt}),
-    h("p", {class: "muted", text: "A Anke conduz, você fala. Ela corrige na hora e ajuda em português quando travar."}),
+    h("p", {class: "label", text: "Aula falada com a Anke"}),
+    h("h2", {text: prox.pt}),
+    h("p", {class: "muted", text: "Responda em voz alta. A Anke corrige e ajuda em português."}),
     h("button", {class: "primary", type: "button", disabled: !ok, onclick: () => abrir(prox)}, "Começar a aula"),
     h("details", null, h("summary", {text: "Outra aula (" + done.size + " de " + GUIA_AULAS.length + " feitas)"}),
       h("div", {class: "chips"}, ...GUIA_AULAS.map(a => h("button", {class: "chip", type: "button", disabled: !ok, onclick: () => abrir(a)}, done.has(a.id) ? icon("check", 14) : null, a.pt)))));

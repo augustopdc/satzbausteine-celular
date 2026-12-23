@@ -80,7 +80,20 @@ function navHub(id) {
 }
 
 /* Chamado pelo showView: marca a tela e o lugar atuais, abre o grupo do lugar no menu e mostra o “Voltar” do celular. */
+document.addEventListener("satz-blitz-nav", () => updateNav(currentView));
 function updateNav(view) {
+  const blitz = $("blitzNav");
+  if (blitz) {
+    if (document.body.classList.contains("inBlitz")) {
+      all(".sidebar button[aria-current]").forEach(b => b.removeAttribute("aria-current"));
+      all(".sidebar button.on").forEach(b => b.classList.remove("on"));
+      blitz.classList.add("on");
+      blitz.setAttribute("aria-current","page");
+      navPillTrack();
+      return;
+    }
+    blitz.removeAttribute("aria-current");
+  }
   const hub = hubOf(view);
   if (view !== "hub") {
     nav.hub = hub;

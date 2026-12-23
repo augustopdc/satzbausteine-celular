@@ -188,8 +188,9 @@ function rdClosingNode() {
     last ? h("p", {class: "rd-close-next", text: "Você chegou ao fim do livro."})
       : h("p", {class: "rd-close-next"}, "Próximo: ", h("b", {lang: "de", text: book.chapters[reading.ch + 1].title})),
     h("div", {class: "row"},
-      h("button", {type: "button", onclick: markChapterRead}, "Capítulo lido ✓"),
-      last ? null : h("button", {class: "primary", type: "button", onclick: next}, "Continuar no próximo")));
+      last ? null : h("button", {class: "primary", type: "button", onclick: next}, "Continuar no próximo"),
+      h("button", {type: "button", onclick: () => renderBookPractice()}, iconText("target", "Praticar este capítulo")),
+      h("button", {class: "quiet", type: "button", onclick: markChapterRead}, iconText("check", "Marcar como lido"))));
 }
 
 // ---------- Fundo do livro ----------
@@ -217,11 +218,13 @@ function rdAwayUpdate(dir) {
   const box = $("rdDetail");
   if (!box) return;
   box.classList.toggle("away", rdSelAway);
+  // Rolou para longe da frase escolhida: o resto do texto volta a ficar nítido.
+  $("readingBook").classList.toggle("rd-sel-away", rdSelAway);
   let bar = box.querySelector(".rd-away");
   if (!rdSelAway) { if (bar) bar.remove(); return; }
   if (!bar) {
     bar = h("button", {class: "rd-away", type: "button", onclick: () => scrollToSentence(reading.sel, "center")});
     (box.querySelector(".rd-card-main") || box).prepend(bar);
   }
-  fill(bar, icon("chevron", 14), rdAwayDir === "up" ? "A frase está mais acima: voltar a ela" : "A frase está mais abaixo: ir até ela");
+  fill(bar, icon("chevron", 14), rdAwayDir === "up" ? "Voltar à frase" : "Ir até a frase");
 }

@@ -146,11 +146,11 @@ function gramErrSection(id) {
   const list = gramMyErrors().filter(x => x.topics.includes(id));
   if (!list.length) return null;
   const open = list.filter(x => !gramFixed(x.key)), show = [...open, ...list.filter(x => gramFixed(x.key))].slice(0, 3);
-  return h("section", {class: "gram-mine"},
-    h("h3", {class: "label", text: "Seus erros"}),
+  return h("section", {class: "fx-sec gram-mine"},
+    h("h3", {text: "Conserte as suas frases"}),
     ...show.map(x => h("div", {class: "gram-err" + (gramFixed(x.key) ? " fixed" : "")}, gramErrLine(x),
       h("span", {class: "muted small-text", text: x.src + ", " + gramWhen(x.at) + (gramFixed(x.key) ? " · já reescrita" : "")}))),
-    h("div", {class: "row"}, h("button", {class: "primary", type: "button", onclick: () => startGramFix(id)}, "Reescrever " + (list.length === 1 ? "a sua frase" : "as suas frases"))));
+    h("div", {class: "row"}, h("button", {class: "tonal", type: "button", onclick: () => startGramFix(id)}, "Reescrever " + (list.length === 1 ? "a sua frase" : "as suas frases"))));
 }
 /* Item de reescrita: a sua frase vem no campo para você consertar. */
 function fixItem(x) { return {kind: "fix", errado: x.errado, certo: x.certo, correct: x.certo, explicacao: x.explicacao, topics: x.topics, key: x.key, src: x.src, at: x.at}; }

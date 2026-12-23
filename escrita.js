@@ -11,7 +11,7 @@ const ESCRITA_TIPOS = {genero: "gênero / artigo", caso: "caso", adjetivo: "term
 const ESCRITA_CONECTORES = ["und", "aber", "oder", "denn", "weil", "dass", "deshalb", "deswegen", "darum", "dann", "danach", "trotzdem", "obwohl",
   "wenn", "als", "zuerst", "später", "außerdem", "sondern", "damit", "also", "zum Schluss"];
 const ESCRITA_FORMATOS = ["mensagem", "email", "formal", "forum", "diario", "resumo"];
-const ESCRITA_KINDS = {prova: "Tarefa da prova", diario: "Diário", livro: "Resumo do livro"};
+const ESCRITA_KINDS = {prova: "Tarefa da prova", diario: "Diário", livro: "Resumo do livro", licao: "Tarefa da lição"};
 const ESCRITA_DRAFT_KEY = "satzbausteine.escrita.rascunho";
 const escrita = {view: "home", id: null, spec: null, busy: new Set(), pumping: false, books: null, book: null, showPt: false};
 
@@ -354,31 +354,32 @@ function escritaHome(box) {
     escritaStartTask(task);
   };
   const title = h("p", {class: "es-card-title", text: tasks.suggested.tema});
-  const description = h("p", {class: "muted small-text", text: "Mensagem com três pontos para praticar."});
+  const description = h("p", {class: "muted small-text", text: tasks.suggested.nivel + ", mensagem com três pontos"});
   select.addEventListener("change", () => {
     const d = bank.find(x => x.id === select.value);
     title.textContent = d.tema;
-    description.textContent = d.nivel + " · " + (d.habilidade || "Mensagem com três pontos");
+    description.textContent = d.nivel + ", " + (d.habilidade || "mensagem com três pontos").replace(/^./, c => c.toLocaleLowerCase("pt-BR"));
   });
   const topic = GRAMATICA.find(g => g.id === foco);
   const attempts = texts.filter(t => escritaEvidencia(t));
   fill(box,
     escritaDiaryHero(diary, today),
     document.documentElement.classList.contains("web") ? rexSetupNode() : null,
-    h("div", {class: "es-grid"},
-      h("section", {class: "panel es-card"},
-        h("p", {class: "label ico-inline", lang: "pt-BR"}, icon("pen", 16), "Prática de escrita"), title, description,
-        h("div", {class: "row"}, h("button", {class: "small", type: "button", onclick: startTask}, "Começar"),
-          h("details", {class: "es-more"}, h("summary", {text: "Outra tarefa"}), select,
-            tasks.locked ? h("p", {class: "muted small-text", text: "Mais " + tasks.locked + " aparecem conforme você avança nos capítulos do curso."}) : null))),
-      h("section", {class: "panel es-card"},
-        h("p", {class: "label", text: "Desafio sem roteiro · " + challenge.nivel}),
-        h("p", {class: "es-card-title", text: challenge.tema}),
-        h("p", {class: "muted small-text", text: challenge.habilidade + (topic ? " · Para praticar " + topic.title : "")}),
+    h("h2", {class: "es-sec", text: "Outros textos para escrever"}),
+    h("div", {class: "panel es-grid"},
+      escritaLessonCard(),
+      h("section", {class: "es-card"}, h("span", {class: "rd-menu-ic", "aria-hidden": "true"}, icon("pen", 20)),
+        h("div", {class: "es-card-txt"}, title, description),
+        h("div", {class: "row"}, h("details", {class: "es-more"}, h("summary", {text: "Outra tarefa"}), select,
+            tasks.locked ? h("p", {class: "muted small-text", text: "Mais " + tasks.locked + " aparecem conforme você avança nos capítulos do curso."}) : null),
+          h("button", {class: "small", type: "button", onclick: startTask}, "Começar"))),
+      h("section", {class: "es-card"}, h("span", {class: "rd-menu-ic", "aria-hidden": "true"}, icon("target", 20)),
+        h("div", {class: "es-card-txt"}, h("p", {class: "es-card-title", text: challenge.tema}),
+          h("p", {class: "muted small-text", text: "Desafio " + challenge.nivel + ", sem roteiro. " + challenge.habilidade + (topic ? ", para praticar " + topic.title : "") + "."})),
         h("div", {class: "row"},
-          h("button", {id: "esChallenge", class: "small", type: "button", onclick: () => { select.value = challenge.id; startTask(); }}, "Improvisar"),
-          attempts.length ? h("details", null, h("summary", {text: "Minhas tentativas"}),
-            ...attempts.slice(0, 6).map(t => h("button", {class: "quiet small", type: "button", onclick: () => escritaOpen("texto", {id: t.id})}, t.title + " · " + escritaEvidencia(t)))) : null)),
+          attempts.length ? h("details", {class: "es-more"}, h("summary", {text: "Minhas tentativas"}),
+            ...attempts.slice(0, 6).map(t => h("button", {class: "quiet small", type: "button", onclick: () => escritaOpen("texto", {id: t.id})}, t.title + ", " + escritaEvidencia(t)))) : null,
+          h("button", {id: "esChallenge", class: "small", type: "button", onclick: () => { select.value = challenge.id; startTask(); }}, "Improvisar"))),
       escritaBookCard()),
     escritaEvolution(stats),
     h("section", {class: "es-diary-list"},
@@ -434,20 +435,35 @@ function escritaEvolution(stats) {
       h("button", {class: "small", type: "button", onclick: () => showView("grammar")}, "Treinar na Gramática")) : null);
 }
 /* Resumo do capítulo: já sugere o último capítulo lido; os seletores ficam em “Outro capítulo”. */
+/* A tarefa que fecha a lição atual do Menschen (o passo grande de “Sua vez”), com a correção completa daqui. Só no PC. */
+function escritaLessonSpec() {
+  if (document.documentElement.classList.contains("web") || typeof msLessonData !== "function") return null;
+  const l = msLessonData(msCurrent()), p = [...(l.passos || [])].reverse().find(x => x.usar && x.usar.grande);
+  return p ? {kind: "licao", ref: "ms-" + msPassoKey(l.n, p.id), title: p.titulo, de: "", ptText: p.usar.pt, pontos: [], pontosPt: [], palavras: [40, 100], formato: "diario", reg: "", nivel: "A2"} : null;
+}
+function escritaLessonCard() {
+  const spec = escritaLessonSpec();
+  if (!spec) return null;
+  const done = escritaTexts().find(t => t.ref === spec.ref);
+  return h("section", {class: "es-card"}, h("span", {class: "rd-menu-ic", "aria-hidden": "true"}, icon("notebook", 20)),
+    h("div", {class: "es-card-txt"}, h("p", {class: "es-card-title", text: spec.title}), h("p", {class: "muted small-text", text: "Da sua lição, a Lektion " + msCurrent() + " do Menschen" + (done ? ". Você já escreveu uma vez." : ".")})),
+    h("div", {class: "row"}, done ? h("button", {class: "quiet small", type: "button", onclick: () => escritaOpen("texto", {id: done.id})}, "Ver o texto") : null,
+      h("button", {class: "small", type: "button", onclick: () => escritaOpen("editor", {spec})}, done ? "Escrever de novo" : "Escrever")));
+}
 function escritaBookCard() {
-  const card = h("section", {class: "panel es-card"}, h("p", {class: "label ico-inline", lang: "pt-BR"}, icon("bookOpen", 16), "Resumo do capítulo"));
+  const box = h("section", {class: "es-card"}), card = h("div", {class: "es-card-txt"}, h("p", {class: "es-card-title", text: "Resumo do capítulo"}));
+  box.append(h("span", {class: "rd-menu-ic", "aria-hidden": "true"}, icon("bookOpen", 20)), card);
   if (!escrita.books) {
     card.append(h("p", {class: "muted small-text", text: "Procurando livros…"}));
     escritaLoadBooks().then(() => { if (currentView === "escrita" && escrita.view === "home") renderEscrita(); });
-    return card;
+    return box;
   }
-  if (!escrita.books.length) { card.append(h("p", {class: "muted small-text", text: "Nenhum livro com resumos ainda. Importe e anote um livro na Leitura" + (escritaCanCorrect() ? "." : " (no PC) e baixe-o aqui na aba Leitura.")})); return card; }
+  if (!escrita.books.length) { card.append(h("p", {class: "muted small-text", text: "Nenhum livro com resumos ainda. Importe e anote um livro na Leitura" + (escritaCanCorrect() ? "." : " (no PC) e baixe-o aqui na aba Leitura.")})); return box; }
   const first = escrita.books[0], pos = (readingState().pos || {})[first.id];
   const loaded = escrita.book && escrita.book.id === first.id ? escrita.book : null;
   if (!loaded) escritaGetBook(first.id).then(() => { if (currentView === "escrita" && escrita.view === "home") renderEscrita(); });
   const ch = loaded && pos && loaded.notes && loaded.notes.c && loaded.notes.c[pos.ch] ? pos.ch : null;
-  if (ch != null) card.append(h("p", {class: "es-card-title", lang: "de", text: loaded.chapters[ch].title}),
-    h("p", {class: "muted small-text", text: "Você parou aqui em " + first.title + ". Resuma em 3 a 5 frases."}));
+  if (ch != null) card.append(h("p", {class: "muted small-text"}, h("span", {lang: "de", text: loaded.chapters[ch].title}), ", onde você parou em ", h("span", {lang: "de", text: first.title}), ". De 3 a 5 frases."));
   else card.append(h("p", {class: "muted small-text", text: loaded ? "Escolha um capítulo que você já leu." : "Carregando o livro…"}));
   const bookSel = h("select", {"aria-label": "Livro"}, ...escrita.books.map(b => h("option", {value: b.id}, b.title)));
   const chSel = h("select", {"aria-label": "Capítulo"});
@@ -461,8 +477,8 @@ function escritaBookCard() {
   const more = h("details", {class: "es-more"}, h("summary", {text: "Outro capítulo"}), bookSel, chSel,
     h("button", {class: "small", type: "button", onclick: async () => { const b = await escritaGetBook(bookSel.value); escritaStartSummary(b, Number(chSel.value)); }}, "Resumir este"));
   more.addEventListener("toggle", () => { if (more.open && !chSel.options.length) fillCh(); });
-  card.append(h("div", {class: "row"}, ch != null ? h("button", {class: "small primary", type: "button", onclick: () => escritaStartSummary(loaded, ch)}, "Resumir agora") : null, more));
-  return card;
+  box.append(h("div", {class: "row"}, more, ch != null ? h("button", {class: "small", type: "button", onclick: () => escritaStartSummary(loaded, ch)}, "Resumir") : null));
+  return box;
 }
 function escritaStartSummary(b, ch) {
   if (!b || !Number.isFinite(ch) || !b.notes || !b.notes.c || !b.notes.c[ch]) { setStatus("Escolha um capítulo com resumo.", "info"); return; }
@@ -494,7 +510,7 @@ function escritaKeys(input) {
     ...ESCRITA_TECLAS.map(w => key(w, w + " ", "word")));
 }
 /* Ajudas escondidas por padrão (e registradas no texto quando usadas): frases úteis, palavras do capítulo e “[palavra]”. */
-function escritaScaffolds(spec, input, helpBox) {
+function escritaScaffolds(spec) {
   const pc = escritaCanCorrect(), use = kind => escritaHelpUsed(spec, kind);
   const frases = h("div", {class: "es-frases"});
   const fr = pc && spec.kind !== "livro" ? h("details", {class: "es-scaffold"}, h("summary", {text: "Frases úteis"}), frases) : null;
@@ -507,8 +523,7 @@ function escritaScaffolds(spec, input, helpBox) {
     h("p",{lang:"de",text:focus.join(" · ")})):null;
   if(practice) practice.addEventListener("toggle",()=>{if(practice.open)use("banco");});
   return h("div", {class: "es-scaffolds"}, fr, bank, practice,
-    pc ? h("p", {class: "muted small-text es-tip-bracket", text: "Não sabe uma palavra? Escreva em português entre colchetes, como [garfo], e o app sugere em alemão."}) : null,
-    helpBox);
+    pc ? h("p", {class: "muted small-text es-tip-bracket", text: "Não sabe uma palavra? Escreva em português entre colchetes, como [garfo], e o app sugere em alemão."}) : null);
 }
 async function escritaUsefulPhrases(spec, box) {
   escrita.frases = escrita.frases || {};
@@ -624,9 +639,13 @@ function escritaCheckList(checks, live = false) {
       bar.style.setProperty("--a", (c.min / top * 100) + "%");
       bar.style.setProperty("--b", (c.max / top * 100) + "%");
     }
-    const body = [ico, h("span", {class: "es-check-label", text: c.label.replace(/ ✓$/, "")}), bar];
+    const body = [ico, h("span", {class: "es-check-label"}, h("span", {text: c.label.replace(/ ✓$/, "")}), c.pt ? h("small", {text: c.pt}) : null), bar];
     return h("li", {class: state + (c.manual ? " manual" : "")}, c.manual ? h("button", {class: "es-check-btn", type: "button", "aria-pressed": String(c.ok === true), onclick: c.manual}, ...body) : body);
   }));
+}
+function escritaHead(title, ...extra) {
+  return h("div", {class: "es-head"}, h("button", {class: "quiet small", type: "button", onclick: () => escritaOpen("home")}, icon("back", 16), "Escrita"),
+    h("div", {class: "es-head-t"}, h("h2", {text: title}), ...extra));
 }
 function escritaEditor(box) {
   const spec = escrita.spec, drafts = escritaDrafts();
@@ -648,13 +667,11 @@ function escritaEditor(box) {
   const update = () => {
     // Os pontos da tarefa entram na lista: você marca quando respondeu (a IA confere depois da correção).
     const pontos = (spec.pontos || []).map((p, i) => ({k: "ponto" + (i + 1), ok: escrita.pontosOk.set.has(i) ? true : null, manual: () => { const s = escrita.pontosOk.set; s.has(i) ? s.delete(i) : s.add(i); update(); },
-      label: p + (!free && spec.pontosPt && spec.pontosPt[i] ? " (" + spec.pontosPt[i] + ")" : "")}));
+      label: p, pt: !free && spec.pontosPt && spec.pontosPt[i] || ""}));
     const metrics = escritaChecks(input.value, spec);
-    if (free) {
-      fill(goals, escritaCheckList(pontos, true));
-      fill(checks, escritaCheckList(metrics.slice(0, 1), true));
-      fill(extraChecks, escritaCheckList(metrics.slice(1), true));
-    } else fill(checks, escritaCheckList([...pontos, ...metrics], true));
+    fill(goals, pontos.length ? escritaCheckList(pontos, true) : null);
+    fill(checks, escritaCheckList(metrics.slice(0, 1), true));
+    fill(extraChecks, escritaCheckList(metrics.slice(1), true));
     escritaWordHelp(input, spec, helpBox);
     const d = escritaDrafts();
     if (input.value.trim()) d[spec.ref] = input.value; else delete d[spec.ref];
@@ -665,19 +682,21 @@ function escritaEditor(box) {
   update();
   input.classList.add("es-page");
   input.addEventListener("input", () => document.getElementById("view-escrita").classList.toggle("es-typing", !!input.value.trim()), {once: false});
+  // À esquerda, só o texto; à direita, a tarefa, o que falta e o botão de enviar, sempre à vista.
   fill(box,
-    h("div", {class: "row between es-head"}, h("button", {class: "quiet small", type: "button", onclick: () => escritaOpen("home")}, "← Escrita"), h("b", {text: spec.title})),
-    escritaTaskBox(free ? {...spec, ptText: ""} : spec, true),
-    free ? h("p", {class: "muted small-text", text: spec.nivel + " · " + spec.habilidade + " · " + spec.palavras.join("–") + " palavras" + (spec.reg ? " · " + spec.reg : "")}) : null,
-    free ? h("div", null, h("p", {class: "label", text: "Marque o que conseguiu fazer"}), goals) : null,
-    independent ? null : hint,
-    h("div", {class: "es-sheet"}, input, escritaKeys(input)),
-    independent ? hint : null,
-    escritaScaffolds(spec, input, helpBox),
-    checks,
-    free ? h("details", null, h("summary", {text: "Conferir a forma do texto"}), extraChecks) : null,
-    h("div", {class: "row"},
-      h("button", {id: "esSend", class: "primary", type: "button", onclick: () => escritaSubmit(input.value)}, escritaCanCorrect() ? "Enviar para correção" : "Salvar · o PC corrige")));
+    escritaHead(spec.title),
+    h("div", {class: "es-duo"},
+      h("section", {class: "es-side-task"},
+        escritaTaskBox(free ? {...spec, ptText: ""} : spec, true),
+        independent ? null : hint,
+        spec.pontos && spec.pontos.length ? h("div", {class: "es-goals"}, h("p", {class: "label", text: "Marque o que já respondeu"}), goals) : null),
+      h("div", {class: "es-main"}, h("div", {class: "es-sheet"}, input, escritaKeys(input)), helpBox),
+      h("section", {class: "es-side-tools"},
+        checks,
+        independent ? hint : null,
+        escritaScaffolds(spec),
+        h("details", {class: "es-scaffold"}, h("summary", {text: "Conferir a forma do texto"}), extraChecks),
+        h("button", {id: "esSend", class: "primary", type: "button", onclick: () => escritaSubmit(input.value)}, escritaCanCorrect() ? "Enviar para correção" : "Salvar · o PC corrige"))));
   update();
   input.focus();
 }
@@ -744,9 +763,9 @@ async function escritaAllCards(id) {
 }
 function escritaTextView(box) {
   const t = escritaData().texts[escrita.id], fb = t.fb, [label, cls] = escritaStatusTag(t);
-  const head = h("div", {class: "row between es-head"}, h("button", {class: "quiet small", type: "button", onclick: () => escritaOpen("home")}, "← Escrita"),
-    h("b", {text: t.title || ESCRITA_KINDS[t.kind]}), h("span", {class: "tag " + cls, text: label}));
-  if (escritaEvidencia(t)) head.append(h("p", {class: "muted small-text", text: escritaEvidencia(t)}));
+  const evid = escritaEvidencia(t), head = escritaHead(t.title || ESCRITA_KINDS[t.kind], h("span", {class: "tag " + cls, text: label}), evid ? h("p", {class: "muted small-text", text: evid}) : null);
+  // Formato, saudação, pontos… ficam à mão, sem disputar com os erros.
+  const forma = pontos => h("details", {class: "es-scaffold"}, h("summary", {text: "Ver a tarefa e a conferência"}), escritaTaskBox(spec), escritaCheckList(escritaChecks(t.v1, t.spec, pontos)));
   const bank = t.kind === "prova" ? [...ESCRITA_TAREFAS, ...ESCRITA_DESAFIOS].find(x => x.id === t.ref) : null;
   const spec = {...t.spec, ptText: t.spec.pt, pontosPt: bank ? bank.pontos.map(p => p[1]) : []};
   const del = h("button", {class: "quiet small", type: "button", onclick: () => {
@@ -776,21 +795,21 @@ function escritaTextView(box) {
     const input = h("textarea", {id: "esRewrite", class: "es-input", lang: "de", rows: "8", spellcheck: "false", autocomplete: "off"});
     input.setAttribute("autocorrect", "off");
     input.value = t.v2 || t.v1;
-    fill(box, head, escritaTaskBox(spec),
+    fill(box, head,
       h("p", null, fb.erros.length ? h("b", {text: fb.erros.length + (fb.erros.length === 1 ? " erro marcado" : " erros marcados")}) : h("b", {text: "Nenhum erro encontrado."}),
         h("span", {class: "muted", text: " · " + n + " palavras" + (rate != null && fb.erros.length ? " · " + String(rate).replace(".", ",") + " erros a cada 100 palavras" : "")})),
-      marked.node,
-      fb.erros.length ? h("ol", {class: "es-types"}, ...fb.erros.map((e, i) => h("li", {value: String(i + 1)}, h("b", {text: ESCRITA_TIPOS[e.tipo]}),
-        escritaSpans(t.v1, fb.erros)[i] ? null : h("span", {class: "muted small-text", text: " · em: “" + e.trecho + "”"})))) : null,
-      escritaCheckList(escritaChecks(t.v1, t.spec, fb.pontos)),
-      fb.erros.length ? h("section", {class: "panel es-rewrite"},
-        h("h3", {text: "Tente consertar sozinho"}),
-        h("p", {class: "muted small-text", text: "Reescreva o texto corrigindo os trechos marcados. Pensar no erro antes de ver a resposta é o que mais ensina."}),
-        input, umlautRow(input),
-        h("div", {class: "row"},
-          h("button", {class: "primary", type: "button", onclick: () => { t.v2 = escritaStr(input.value, 4000); t.status = "revisto"; saveEscritaText(t); renderEscrita(); window.scrollTo({top: 0}); }}, "Ver a correção"),
-          h("button", {class: "quiet", type: "button", onclick: () => { t.v2 = ""; t.status = "revisto"; saveEscritaText(t); renderEscrita(); }}, "Pular e ver direto")))
-        : h("div", {class: "row"}, h("button", {class: "primary", type: "button", onclick: () => { t.status = "revisto"; saveEscritaText(t); renderEscrita(); }}, "Ver a versão natural")),
+      h("div", {class: "es-pair"},
+        h("section", null, h("h3", {text: "O que você escreveu"}), marked.node,
+          fb.erros.length ? h("ol", {class: "es-types"}, ...fb.erros.map((e, i) => h("li", {value: String(i + 1)}, h("b", {text: ESCRITA_TIPOS[e.tipo]}),
+            escritaSpans(t.v1, fb.erros)[i] ? null : h("span", {class: "muted small-text", text: ", em: “" + e.trecho + "”"})))) : null),
+        fb.erros.length ? h("section", {class: "es-rewrite"},
+          h("h3", {text: "Tente consertar sozinho"}), input, umlautRow(input),
+          h("p", {class: "muted small-text", text: "Pensar no erro antes de ver a resposta é o que mais ensina."}),
+          h("div", {class: "row"},
+            h("button", {class: "primary", type: "button", onclick: () => { t.v2 = escritaStr(input.value, 4000); t.status = "revisto"; saveEscritaText(t); renderEscrita(); window.scrollTo({top: 0}); }}, "Ver a correção"),
+            h("button", {class: "quiet", type: "button", onclick: () => { t.v2 = ""; t.status = "revisto"; saveEscritaText(t); renderEscrita(); }}, "Pular e ver direto")))
+          : h("section", null, h("button", {class: "primary", type: "button", onclick: () => { t.status = "revisto"; saveEscritaText(t); renderEscrita(); }}, "Ver a versão natural"))),
+      forma(fb.pontos),
       h("div", {class: "row"}, del));
     return;
   }
@@ -798,13 +817,18 @@ function escritaTextView(box) {
   const states = fb.erros.map(e => escritaFixState(e, t.v2)), fixed = states.filter(s => s === "ok").length;
   const stateLabel = {ok: ["✓ você corrigiu", "ok"], mudou: ["~ você mudou: confira", "warn"], igual: ["✗ ficou igual", "no"]};
   const canSpeak = typeof convSpeak === "function" && escritaCanCorrect();
-  fill(box, head, escritaTaskBox(spec),
+  fill(box, head,
     fb.elogio ? h("p", {class: "es-praise ico-inline"}, icon("check", 18), fb.elogio) : null,
     h("p", null, h("b", {text: fb.erros.length + (fb.erros.length === 1 ? " erro" : " erros")}),
       h("span", {class: "muted", text: " · " + n + " palavras" + (rate != null ? " · " + String(rate).replace(".", ",") + " a cada 100 palavras" : "")}),
       t.v2 && fb.erros.length ? h("span", {class: "es-fixed", text: " · você corrigiu " + fixed + " de " + fb.erros.length + " sozinho"}) : null),
     escritaCleanLine(t),
-    escritaMarked(t.v1, fb.erros, true).node,
+    h("div", {class: "es-pair"},
+      h("section", null, h("h3", {text: "Seu texto, corrigido"}), escritaMarked(t.v1, fb.erros, true).node),
+      fb.natural ? h("section", {class: "es-natural"}, h("div", {class: "row between"}, h("h3", {text: "Como um nativo escreveria"}),
+        canSpeak ? h("button", {class: "icon-btn quiet", type: "button", title: "Ouvir", "aria-label": "Ouvir a versão natural", onclick: () => convSpeak(fb.natural)}, icon("volume", 18)) : null),
+        h("p", {class: "es-text", lang: "de", text: fb.natural})) : null),
+    fb.erros.length ? h("h3", {class: "es-sec", text: "O que mudou e por quê"}) : null,
     fb.erros.length ? h("ol", {class: "es-errors"}, ...fb.erros.map((e, i) => {
       const st = states[i] && stateLabel[states[i]];
       return h("li", {value: String(i + 1)},
@@ -817,12 +841,9 @@ function escritaTextView(box) {
     fb.estilo.length ? h("section", null, h("h3", {text: "Sugestões de estilo (não são erros)"}),
       h("ul", {class: "es-style"}, ...fb.estilo.map(s => h("li", null, h("p", null, h("span", {lang: "de", text: s.disse}), " → ", h("b", {lang: "de", text: s.natural})),
         s.explicacao ? h("p", {class: "muted small-text", text: s.explicacao}) : null)))) : null,
-    fb.natural ? h("section", {class: "panel es-natural"}, h("div", {class: "row between"}, h("h3", {text: "Como um nativo escreveria"}),
-      canSpeak ? h("button", {class: "icon-btn quiet", type: "button", title: "Ouvir", "aria-label": "Ouvir a versão natural", onclick: () => convSpeak(fb.natural)}, icon("volume", 18)) : null),
-      h("p", {class: "es-text", lang: "de", text: fb.natural})) : null,
     t.v2 && t.v2 !== t.v1 ? h("details", {class: "es-v2"}, h("summary", {text: "Sua versão reescrita"}), h("p", {class: "es-text", lang: "de", text: t.v2})) : null,
     t.resumoRef ? h("section", {class: "panel es-natural"}, h("h3", {text: "Resumo de referência (em português)"}), h("p", {text: t.resumoRef})) : null,
-    escritaCheckList(escritaChecks(t.v1, t.spec, fb.pontos)),
+    forma(fb.pontos),
     t.ajuda && t.ajuda.length ? h("p", {class: "muted small-text", text: "Com ajuda: " + t.ajuda.map(a => ({frases: "frases úteis", palavra: "como se diz", banco: "palavras do capítulo", traducao: "tradução da tarefa"})[a]).join(", ") + "."}) : null,
     h("p", {class: "muted small-text", text: "A correção é da IA e às vezes erra: os textos vão no Pacote para a aula para o seu tutor conferir."}),
     h("div", {class: "row"}, h("button", {class: "primary", type: "button", onclick: () => escritaOpen("home")}, "Escrever outro"), del));

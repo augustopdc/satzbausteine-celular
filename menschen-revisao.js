@@ -181,16 +181,6 @@ function msMixEnd() {
       h("button", {class: "primary", type: "button", onclick: () => msClosePasso()}, "Voltar à lição"),
       more ? h("button", {class: "small", type: "button", onclick: msOpenMix}, iconText("repeat", "Mais uma rodada")) : null));
 }
-function msMixPanel() {
-  const mix = msMixBuild();
-  if (!mix) return null;
-  return h("div", {class: "panel ms-review ms-mix-panel"},
-    h("div", null,
-      h("p", null, h("b", {text: String(mix.items.length)}), " frases de " + plural(mix.groups.length, "passo anterior", "passos anteriores") + ", misturadas"),
-      h("p", {class: "muted small-text", text: "Sem dizer de que regra são: lembrar sozinho é o que fixa. Uns " + Math.max(2, Math.round(mix.items.length * .6)) + " minutos."})),
-    h("button", {type: "button", onclick: msOpenMix}, iconText("repeat", "Revisão misturada")));
-}
-
 // ---------- 2) Conversa de fecho ----------
 /* Regras do “Sua vez” que não cabem numa conversa livre: carta (saudação, despedida), papel de garçom e de cliente, apresentar-se. */
 const MS_FECHO_SKIP = new Set(["anrede", "gruss", "kellnerSagt", "gastPede", "vorstellen"]);

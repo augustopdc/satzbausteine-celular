@@ -55,7 +55,7 @@ function aulaPick(infos = gramInfos()) {
 // ---------- Tela inicial ----------
 function aulaHero(box, infos) {
   const picks = aulaPick(infos), first = picks[0];
-  const path = trilhaHero(picks);
+  const path = trilhaHero(picks, infos);
   if (path) { fill(box, ...path); box.hidden = false; return; }
   if (!first) { fill(box, h("p", {class: "muted", text: "Ainda não há frases suficientes para uma aula."})); box.hidden = false; return; }
   const t = GRAMMAR_BY_ID.get(first.id);
@@ -78,11 +78,13 @@ function gramGoalsList(box, infos = gramInfos()) {
   fill(box, h("section", {class: "gram-zone"}, satzbauCard(), trilhaLista(), h("h2", {class: "label gram-sec", text: "Todos os tópicos"}),
     ...GRAM_GOALS.map(([id, title, ids]) => {
       const list = ids.map(k => byId.get(k)).filter(Boolean);
+      // Um ponto por tópico, na cor do estado: dá para ver de longe onde falta.
+      const dots = h("span", {class: "gram-dots", "aria-hidden": "true"}, ...list.map(x => h("i", {class: "s-" + x.state})));
       const d = h("details", {class: "gram-family", dataset: {family: id}},
-        h("summary", null, h("b", {text: title}), h("span", {class: "muted small-text", text: gramFamilyNote(list)})),
+        h("summary", null, h("b", {text: title}), h("span", {class: "gram-fam-side"}, h("span", {class: "muted small-text", text: gramFamilyNote(list)}), dots)),
         h("div", {class: "gram-rows"}, ...list.map(x => h("button", {class: "gram-row", type: "button", dataset: {topic: x.t.id}, onclick: () => renderGrammarTopic(x.t.id)},
           h("span", {class: "gram-row-main"}, h("b", {text: x.t.title}), h("span", {class: "muted small-text", text: x.t.short})),
-          h("span", {class: "gram-row-side"}, h("span", {class: "tag", text: gramLevelOf(x.t.id)}), gramBadge(x.state))))));
+          h("span", {class: "gram-row-side"}, h("span", {class: "gram-lv", text: gramLevelOf(x.t.id)}), x.state === "novo" ? null : gramBadge(x.state), x.errs ? h("span", {class: "gram-errs", text: plural(x.errs, "erro seu", "erros seus")}) : null)))));
       d.open = opened.has(id);
       d.addEventListener("toggle", () => { d.open ? opened.add(id) : opened.delete(id); });
       return d;
@@ -320,7 +322,7 @@ function aulaFinalView(t, step, cfg, r) {
   if (r.cmp) gcCompareView(cmpBox, r, t);
   return h("div", {class: "aula-result " + (ok ? "ok" : g.topicOk ? "quase" : "no")},
     h("p", {class: "aula-status", text: msg}),
-    r.typed ? aulaDiagView(t, r) : null,
+    r.typed ? (ok && g.exact ? h("details", {class: "aula-analise"}, h("summary", {text: "Ver análise"}), aulaDiagView(t, r)) : aulaDiagView(t, r)) : null,
     r.typed && !g.exact ? h("div", null, h("p", {class: "muted small-text", text: cfg.kind === "fix" ? "A versão de referência (verde = igual ao que você escreveu):" : "Frase modelo (verde = igual ao que você escreveu):"}), diffLine(cfg.model, r.typed).line)
       : h("p", {class: "aula-de", lang: "de", text: cfg.model}),
     g.others.length ? ltList(r.typed, g.others) : null,

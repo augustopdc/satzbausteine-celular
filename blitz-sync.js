@@ -112,12 +112,39 @@ async function blitzWebOpen(catalog=false,word="",pt="",batch=[],resume=false){
   const frame=document.createElement("iframe");
   frame.title="BLITZ";
   frame.className="blitz-frame";
+  frame.style.visibility="hidden";
   frame.src="blitz/index.html";
   frame.dataset.theme=document.documentElement.dataset.theme||"light";
-  blitzWebFrame={frame,start:{grammar:trilhaBlitz(),speech:falaBlitz(),batch,resume,mode:catalog?"catalog":"",word,pt}};
+  // No Safari o iframe não recebe a altura útil quando o teclado abre.
+  const viewport=window.visualViewport;
+  function fit(){
+    if(!viewport || viewport.scale!==1)return;
+    frame.style.height=viewport.height+"px";
+    frame.style.top=viewport.offsetTop+"px";
+  }
+  const events=new AbortController();
+  viewport?.addEventListener("resize",fit,{signal:events.signal});
+  viewport?.addEventListener("scroll",fit,{signal:events.signal});
+  fit();
+  frame.addEventListener("load",()=>{
+    const end=performance.now()+1500;
+    function ready(){
+      if(blitzWebFrame?.frame!==frame)return;
+      if(!frame.contentDocument?.querySelector("#app > *") && performance.now()<end){
+        requestAnimationFrame(ready);
+        return;
+      }
+      frame.style.visibility="visible";
+      const doc=frame.contentDocument;
+      if(document.documentElement.classList.contains("nav-by-key"))doc?.documentElement.classList.add("nav-by-key");
+      else doc?.dispatchEvent(new Event("satz-entrada"));
+      document.body.classList.add("inBlitz");
+      frame.focus();
+    }
+    ready();
+  },{once:true});
+  blitzWebFrame={frame,events,start:{grammar:trilhaBlitz(),speech:falaBlitz(),batch,resume,mode:catalog?"catalog":"",word,pt}};
   document.body.append(frame);
-  document.body.classList.add("inBlitz");
-  frame.focus();
 }
 async function blitzWebBridge(sender,url,body){
   if(!blitzWebFrame || sender!==blitzWebFrame.frame.contentWindow)throw Error("Origem inesperada.");
@@ -127,14 +154,18 @@ async function blitzWebBridge(sender,url,body){
     const {frame}=blitzWebFrame;
     setTimeout(async()=>{
       if(blitzWebFrame?.frame!==frame)return;
-      frame.remove();
-      blitzWebFrame=null;
-      document.body.classList.remove("inBlitz");
+      blitzWebFrame.events.abort();
+      try{
+        if(["home","reading","catalog","practice","escrita","grammar"].includes(args.to))showView(args.to);
+        if(args.to==="trilha")trilhaAbrir();
+        if(args.to==="satzbau")satzbauBlitz();
+        if(args.to==="fala")falaAbrir();
+      }finally{
+        frame.remove();
+        blitzWebFrame=null;
+        document.body.classList.remove("inBlitz");
+      }
       await intensiveRefresh();
-      if(["home","reading","catalog","practice","escrita","grammar"].includes(args.to))showView(args.to);
-      if(args.to==="trilha")trilhaAbrir();
-      if(args.to==="satzbau")satzbauBlitz();
-      if(args.to==="fala")falaAbrir();
       if(cloudConnected())cloudSync({force:true});
     },50);
     return true;

@@ -863,7 +863,7 @@ const gram = {familiesOpen: null};
 function gramInfoLine(id) {
   const x = gramInfos().find(y => y.t.id === id);
   if (!x) return null;
-  return h("p", {class: "gram-info"}, gramBadge(x.state), h("span", {class: "muted small-text", text: gramCountText(x) + (x.stat ? " · exercícios: " + gramStatText(x.stat) : "")}));
+  return h("p", {class: "gram-info"}, gramBadge(x.state), h("span", {class: "muted small-text", text: x.learned ? "Você já estudou " + x.learned + " de " + x.scope.length + " frases com esta regra" : ""}), x.stat ? h("span", {class: "muted small-text", text: "Exercícios: " + gramStatText(x.stat)}) : null);
 }
 /* Itens do “5 minutos”: por rodada, de cada tópico de “Agora”, uma escolha (se o tópico tem regra) e uma montagem
    (se é de ordem das palavras); completa com exercícios gerais do seu nível. Nunca repete a frase na mesma sessão. */

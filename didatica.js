@@ -317,13 +317,17 @@ function grammarChips(card) {
   const ids = topicsFor(card).slice().sort((a, b) => priority.indexOf(a) - priority.indexOf(b)).slice(0, 2);
   return ids.map(id => h("button", {class: "chip chip-grammar", type: "button", onclick: () => openGrammarDialog(id)}, iconText("book", GRAMMAR_BY_ID.get(id).title, 15)));
 }
-function grammarTopicContent(t, withExamples = true) {
+function grammarTopicContent(t, withExamples = true, extras = {}) {
   const examples = withExamples ? topicCards(t.id).slice(0, 6) : [];
   // Ficha em três camadas (gramatica-ficha-ui.js), quando o tópico tem uma.
-  const ficha = typeof fichaNodes === "function" ? fichaNodes(t, withExamples) : null;
+  const ficha = typeof fichaNodes === "function" ? fichaNodes(t, withExamples, extras.diagram) : null;
   // Na página do tópico, logo depois da ficha: os drills de áudio do livro de gramática do usuário (gramlivro.js).
   const drills = withExamples && typeof gbTopicBlock === "function" ? gbTopicBlock(t.id) : null;
-  if (ficha) return [...ficha, drills, ...(examples.length ? [h("h3", {text: "No seu catálogo"}), h("div", {class: "list"}, ...examples.map(catalogItem))] : [])].filter(Boolean);
+  if (ficha) return [...ficha, extras.errors, drills, extras.more, examples.length ? h("details", {class: "fx-catalogo"},
+    h("summary", null, h("b", {text: "Frases do app com esta regra"})),
+    h("div", {class: "fx-examples"}, ...examples.map(c => h("div", {class: "fx-ex"},
+      h("button", {class: "icon-btn quiet fx-hear", type: "button", title: "Ouvir", "aria-label": "Ouvir: " + c.frase, onclick: () => speakCard(c)}, icon("volume", 16)),
+      h("div", null, h("p", {class: "fx-ex-de", lang: "de", text: c.frase}), h("p", {class: "muted small-text", text: c.traducao})))))) : null].filter(Boolean);
   const extra = typeof GRAM_EXTRA !== "undefined" ? GRAM_EXTRA[t.id] : null;
   return [
     h("p", {class: "lede", text: t.short}),
@@ -365,23 +369,25 @@ function renderGrammarTopic(id) {
   $("grammarList").hidden = true;
   if ($("grammarTrain")) $("grammarTrain").hidden = true;
   $("grammarDetail").hidden = false;
-  const hasForm = typeof exFormCount === "function" && exFormCount(id) >= 5;
-  fill($("grammarDetail"),
-    h("button", {class: "quiet small", type: "button", onclick: renderGrammar}, "← Todos os tópicos"),
-    h("h2", {text: t.title}),
-    typeof gramInfoLine === "function" ? gramInfoLine(id) : null,
-    typeof gramErrSection === "function" ? gramErrSection(id) : null,
-    typeof gfDiagram === "function" ? gfDiagram(id) : null,
-    ...grammarTopicContent(t, true),
-    h("div", {class: "row spaced"},
-      typeof startAula === "function" ? h("button", {class: "primary", type: "button", onclick: () => startAula(id, "Você escolheu este tópico")}, iconText("play", "Fazer a aula deste tópico")) : null,
-      typeof profButton === "function" ? profButton(id) : null,
-      h("button", {type: "button", onclick: () => startTopicSession(id)}, "Treinar as frases nos cartões")),
-    // Exercícios extras, para quem quer mais (sem o de escolher entre duas formas).
-    typeof startExercise === "function" ? h("div", {class: "gram-more"}, h("span", {class: "muted small-text", text: "Mais exercícios:"}),
-      h("button", {class: "quiet small", type: "button", onclick: () => startExercise("build", id)}, "Montar a frase"),
-      hasForm ? h("button", {class: "quiet small", type: "button", onclick: () => startExercise("type", id)}, "Completar digitando") : null,
-      id === "v2" || id === "nebensatz" ? h("button", {class: "quiet small", type: "button", onclick: () => startExercise("transform", id)}, "Transforme") : null) : null);
+  const hasForm = typeof exFormCount === "function" && exFormCount(id) >= 5, ficha = typeof fichaOf === "function" ? fichaOf(id) : null;
+  const errors = typeof gramErrSection === "function" ? gramErrSection(id) : null;
+  // Exercícios extras, para quem quer mais (sem o de escolher entre duas formas).
+  const more = typeof startExercise === "function" ? h("section", {class: "fx-sec gram-more"}, h("h3", {text: "Mais prática"}), h("div", {class: "row"},
+    h("button", {class: "chip", type: "button", onclick: () => startExercise("build", id)}, "Montar a frase"),
+    hasForm ? h("button", {class: "chip", type: "button", onclick: () => startExercise("type", id)}, "Completar digitando") : null,
+    id === "v2" || id === "nebensatz" ? h("button", {class: "chip", type: "button", onclick: () => startExercise("transform", id)}, "Transforme") : null,
+    h("button", {class: "chip", type: "button", onclick: () => startTopicSession(id)}, "Treinar as frases nos cartões"))) : null;
+  fill($("grammarDetail"), h("div", {class: "topico"},
+    h("header", {class: "topico-head"},
+      h("button", {class: "quiet small", type: "button", onclick: renderGrammar}, "← Todos os tópicos"),
+      h("h2", {text: t.title}),
+      ficha ? h("p", {class: "fx-ideia"}, ...fichaMark(ficha.ideia)) : null,
+      h("div", {class: "row topico-acts"},
+        typeof startAula === "function" ? h("button", {class: "primary", type: "button", onclick: () => startAula(id, "Você escolheu este tópico")}, iconText("play", "Fazer a aula deste tópico")) : null,
+        typeof profButton === "function" ? profButton(id) : null,
+        errors ? h("button", {class: "quiet topico-err", type: "button", onclick: () => errors.scrollIntoView({behavior: scrollBehavior(), block: "center"})}, "Ver os seus erros") : null),
+      typeof gramInfoLine === "function" ? gramInfoLine(id) : null),
+    ...grammarTopicContent(t, true, {errors, more, diagram: typeof gfDiagram === "function" ? gfDiagram(id) : null})));
   window.scrollTo({top: 0});
 }
 function startTopicSession(id) {

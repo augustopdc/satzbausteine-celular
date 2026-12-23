@@ -95,8 +95,13 @@ body:has(#app nav) #satzHome,.noSatz main:has(.v3launch)>header em{display:none}
 .noSatz :is(.v3launch,.campusLink) span{margin-left:auto}
 .noSatz #app main:has(.routine){padding-top:22px}
 .noSatz .routine h2{font-size:24px}
-@keyframes satzChega{from{opacity:0;transform:translate3d(0,10px,0)}}
-@media(prefers-reduced-motion:no-preference){.noSatz #app main>*{animation:satzChega .34s cubic-bezier(.23,1,.32,1) backwards}.noSatz #app main>:nth-child(2){animation-delay:35ms}.noSatz #app main>:nth-child(n+3){animation-delay:70ms}.noSatz button{transition:background .16s,border-color .16s,transform .16s cubic-bezier(.23,1,.32,1)}.noSatz button:active{transform:scale(.98)}}
+@media(prefers-reduced-motion:no-preference){
+  html:not(.nav-by-key) .noSatz button{transition:transform .16s var(--ease-out)}
+  html:not(.nav-by-key) .noSatz button:active{transform:scale(.98);transition-duration:.1s}
+}
+.nav-by-key .noSatz *,.nav-by-key .noSatz details::details-content{transition:none!important;animation:none!important}
+@media(prefers-reduced-motion:reduce){.noSatz *{transition:none!important;animation:none!important}}
+.noSatz .segments i{transform-origin:left}
 .noSatz .routine{border-radius:22px;box-shadow:var(--shadow)}
 .noSatz button.primary{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 8px 18px -10px color-mix(in srgb,var(--accent) 75%,transparent)}
 .noSatz *::-webkit-scrollbar,html::-webkit-scrollbar{width:12px}.noSatz *::-webkit-scrollbar-thumb,html::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:99px;background:color-mix(in srgb,var(--ink) 20%,transparent) content-box}html::-webkit-scrollbar-track,html::-webkit-scrollbar-button{background:transparent;display:none}
@@ -119,5 +124,249 @@ body:has(#app nav) #satzHome,.noSatz main:has(.v3launch)>header em{display:none}
 .noSatz #app main>header+p+.v3launch{margin-top:0}.noSatz #app main:has(.v3launch)>header+p{margin:-42px 0 40px}
 @media(max-width:560px){body #satzBar{flex-wrap:nowrap}.noSatz main:has(.v3launch)>header::before{background-size:auto 150%;background-position:right top}.noSatz #app main:has(.v3launch)>header+p{font-size:13px}}
 @media(max-width:430px){body #satzBar strong{visibility:hidden;width:0;flex:1;font-size:0}}
+
+/* Rotina e Campus usam a escala e os materiais do Satz. */
+@font-face{font-family:"Source Serif";src:url("../fonts/source-serif.woff2") format("woff2");font-weight:200 900;font-display:swap}
+.noSatz #campus h1{font-size:clamp(26px,3vw,34px);line-height:1.15;letter-spacing:-.035em;margin:16px 0 22px}
+.noSatz #campus [lang=de]{font-family:var(--font-de);letter-spacing:normal}
+.noSatz #campus :is(textarea,input,select){font-size:16px}
+.noSatz #campus>.row button,#satzBar button:not(.primary),.noSatz .routine button:not(.primary,.active){background:transparent;border-color:transparent;color:var(--accent-strong)}
+.noSatz #studyTimer{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:0;padding:6px var(--pad);background:var(--surface);border:0;border-bottom:1px solid var(--line);box-shadow:none;flex-wrap:nowrap}
+.noSatz #studyTimer>div{display:flex;align-items:center;justify-content:flex-start;gap:8px;flex-wrap:nowrap;width:auto;margin:0;padding:0}
+.noSatz #studyTimer #remain{margin:0;font:650 15px var(--font);font-variant-numeric:tabular-nums;color:var(--accent-strong)}
+.noSatz #studyTimer,.noSatz #studyTimer>div{flex-direction:row}
+.noSatz #studyTimer button{border:0;background:transparent;color:var(--ink-2);font-size:13px;min-height:40px;padding:6px 10px;white-space:nowrap;box-shadow:none}
+.noSatz #studyTimer #finish{background:var(--accent-soft);color:var(--accent-strong)}
+@media(max-width:680px){
+  .noSatz #studyTimer{padding:4px 8px}
+  .noSatz #studyTimer small{display:none}
+  .noSatz #studyTimer>div{gap:2px}
+  .noSatz #studyTimer button{font-size:12px;padding:4px 6px;min-height:44px}
+  .noSatz #studyTimer #remain{font-size:13px}
+}
+@media(max-width:360px){.noSatz #studyTimer button{font-size:11px;padding-inline:3px}}
+/* A conversa é a única região com rolagem. */
+body.noSatz:has(.brCena){overflow:hidden;padding:0}
+body:has(.brCena) #satzBar,#campus:has(.brCena)>.row,#campus:has(.brCena)>h1{display:none!important}
+.noSatz #campus:has(.brCena){position:fixed;inset:0;margin:auto;padding:0;max-width:850px;height:auto;overflow:visible}
+body:has(#studyTimer) #campus:has(.brCena){top:53px}
+.noSatz #campus .brCena{display:flex;flex-direction:column;height:100%;gap:0;margin:0;padding:0 24px 16px;background:transparent;border:0;box-shadow:none}
+.brCena>*{flex:none;min-width:0}
+.brTopo{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:8px 0}
+.noSatz #campus .brTopo h1{margin:0;text-align:center;font-size:20px;letter-spacing:-.025em}
+.noSatz .brTopo>button,.noSatz .brMenu summary,.noSatz .brAcoes button{background:transparent;color:var(--accent-strong);border:0;box-shadow:none;min-height:32px;padding:4px 6px;font:600 13px var(--font);cursor:pointer}
+.brTopo>button{justify-self:start}
+.brMenu{justify-self:end}
+.noSatz .brCena details{margin:0;padding:0;border:0;background:none}
+.noSatz .brMenu summary{letter-spacing:2px;display:grid;place-items:center;width:44px;height:44px;border-radius:12px}
+.noSatz .brMenu[open] summary{background:var(--accent-soft);border-radius:12px}
+.noSatz .brMenu summary::after{display:none}
+.brMenu>div,.brAjuda[open]{position:absolute;right:16px;z-index:8;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);max-height:65dvh;overflow:auto;width:min(320px,90%)}
+.brMenu>div{display:grid;gap:6px}
+.noSatz #campus .brMenu select{width:100%;margin:4px 0 8px}
+.noSatz .brMenu button{text-align:left;justify-content:start;border-color:transparent}
+.brCena>.satzTarefa{display:grid;grid-template-columns:1fr auto;align-items:center;background:color-mix(in srgb,var(--surface) 86%,#f2b55a);padding:12px 18px;border:1px solid color-mix(in srgb,#f2b55a 38%,var(--surface));border-radius:16px;margin:0 0 12px}
+.brCena>.satzTarefa progress,.brCena .brRodape #words{display:none}
+.brCena>.satzTarefa>small{color:var(--accent-strong);font-weight:650;font-size:13px}
+.brCena>.satzTarefa>p{grid-column:1/-1;grid-row:2;margin:4px 0 0;color:var(--ink);line-height:1.35}
+.brCena>.satzTarefa>p b{font-weight:550}
+.noSatz .brCena .brAjuda{grid-area:1/2;font-size:13px;color:var(--accent-strong)}
+.noSatz .brCena .brAjuda[open]{background:var(--surface);padding:16px;top:68px}
+.brCena .brHistorico{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 8px;overflow-wrap:anywhere;scrollbar-width:thin;mask-image:linear-gradient(transparent,#000 12px)}
+.noSatz #campus .brHistorico .satzFix{font-weight:400}
+.noSatz .brHistorico .satzFix mark{font-weight:550}
+.noSatz .brHistorico .satzTarefa button.primary{margin-top:10px;min-height:46px;padding-inline:20px;background:var(--accent);color:var(--accent-ink)}
+.brHistorico p[lang=de]{white-space:pre-wrap}
+.brContexto{text-align:center;font-size:13px;color:var(--ink-2);margin:0 auto 20px;max-width:54ch}
+.brFala,.brMinha{width:fit-content;max-width:84%;margin:0 0 16px;padding:12px 18px 8px;border-radius:18px 18px 18px 5px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.brMinha{margin-left:auto;background:var(--accent-soft);border-radius:18px 18px 5px 18px}
+.brFluxo>.brFala:last-child{margin-bottom:0}
+.brFluxo{display:flow-root;overflow-anchor:none}
+/* A transformação não aumenta a área rolável medida pelo ResizeObserver. */
+.brJanela{min-height:100%;overflow:clip;overflow-clip-margin:3px}
+.brCena .brHistorico{overflow-x:hidden}
+.brAvanco{grid-column:1/-1;height:3px;background:var(--line);border-radius:3px;margin-top:8px}
+.brAvanco i{display:block;height:100%;border-radius:inherit;background:var(--accent);transform-origin:left}
+.noSatz .brAcoes button{position:relative}
+.noSatz .brAcoes button[aria-busy=true]{color:transparent}
+.brAcoes button[aria-busy=true]::after{content:"•••";position:absolute;inset:0;display:grid;place-items:center;color:var(--accent-strong);letter-spacing:2px}
+.noSatz .brHistorico .satzTroca{padding:0;margin:0;background:none}
+.noSatz .brHistorico :is(p,.satzTroca p){font-size:14px;line-height:1.4;color:var(--ink-2);margin:3px 0}
+.noSatz #campus .brHistorico p[lang=de]{font-size:clamp(19px,2vw,23px);line-height:1.3;color:var(--ink)}
+.noSatz .brHistorico small,.noSatz .brHistorico p.satzOk{font:600 13px var(--font);color:var(--accent-strong)}
+.brHistorico .satzTroca small:not(:first-child){display:block;margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.brAcoes{display:flex;gap:6px;flex-wrap:wrap;margin-left:-6px}
+.brTrad{font-size:14px;color:var(--ink-2)}
+.brCena #msg{margin:0;text-align:center;font-size:13px;color:var(--ink-2)}
+.brCena #msg:not(:empty){padding:4px}
+.brRodape{display:flex;align-items:center;gap:8px;border-radius:26px;background:var(--surface);border:1px solid var(--line);padding:6px;box-shadow:var(--shadow-sm)}
+.brRodape:focus-within{border-color:var(--accent)}
+.noSatz #campus .brRodape textarea{display:block;resize:none;min-width:0;width:auto;flex:1;margin:0;padding:5px 2px;line-height:1.35;min-height:34px;max-height:min(120px,18dvh);border:0;box-shadow:none;outline:none;background:none;font:400 19px/1.32 var(--font-de)}
+.brRodape .wrap{display:contents}
+.brRodape #mic{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.brRodape textarea::placeholder{color:var(--ink-3);font:400 16px var(--font)}
+.noSatz #campus .brRodape :is(audio,button[hidden]){display:none}
+.noSatz #campus .brRodape .brReplay{background:transparent;width:42px}
+.brRodape .brReplay::after{mask:none;width:14px;height:16px;clip-path:polygon(5% 0,100% 50%,5% 100%)}
+.brRodape .brReplay.tocando::after{clip-path:polygon(0 0,35% 0,35% 100%,65% 100%,65% 0,100% 0,100% 100%,0 100%)}
+.noSatz #campus .brRodape button{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;padding:0;background:var(--accent-soft);color:var(--accent-strong);font-size:0;box-shadow:none;border:0}
+.noSatz #campus .brRodape button:first-child{background:var(--accent);color:var(--accent-ink)}
+.noSatz #campus .brRodape button.gravando{background:var(--danger);color:white}
+.brRodape button::after{content:"";background:currentColor;width:24px;height:24px;mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 20V4M5 11l7-7 7 7'/%3E%3C/svg%3E")}
+.noSatz #campus > section:has(#match,#words) #mic::before,
+.brRodape button:first-child::after{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='13' rx='3'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v4'/%3E%3C/svg%3E")}
+.brRodape button.gravando::after{mask:none;border-radius:4px;width:17px;height:17px}
+.brRodape button:disabled{opacity:.5}
+@media(max-width:680px){
+  .noSatz #campus .brCena{padding:0 10px max(8px,env(safe-area-inset-bottom))}
+  .noSatz #campus .brTopo h1{font-size:16px}
+  .brTopo{padding:0}
+  .brCena>.satzTarefa{padding:10px 12px;font-size:15px}
+  .brCena .brHistorico{padding:12px 2px}
+  .brFala,.brMinha{max-width:95%;padding:10px 12px 5px}
+  .noSatz .brAcoes button,.noSatz .brTopo>button{min-height:44px}
+  .noSatz .brCena .brAjuda[open]{top:48px}
+}
+@media(max-height:550px){
+  .noSatz #campus .brCena{padding-bottom:4px}
+  .brCena>.satzTarefa{padding:5px 10px;font-size:14px;margin-bottom:6px}
+  .brCena .brHistorico{padding-block:6px}
+  .noSatz #campus .brHistorico p[lang=de]{font-size:17px}
+  .brFala,.brMinha{padding-block:5px;margin-bottom:6px}
+  .noSatz .brAcoes button{min-height:28px}
+}
+@media(hover:hover) and (pointer:fine){
+  .noSatz :is(.brAcoes,.brTopo,#studyTimer) button:hover,#satzBar button:hover{background:var(--accent-soft);color:var(--accent-strong)}
+}
+@media(prefers-reduced-motion:reduce){.noSatz .brCena *{animation:none!important;transition:none!important}}
+
+.noSatz .brCena details::details-content{height:auto;overflow:visible;transition:none}
+.noSatz .brCena .brMenu{position:relative}
+.noSatz #campus .brMenu label{margin:0;font-size:13px}
+.noSatz #campus .brMenu>div{gap:2px;padding:12px}
+.noSatz .brMenu>div{right:0;top:100%;width:min(320px,88vw);max-height:min(65dvh,540px)}
+.noSatz .brCena .brAjuda[open]{position:absolute;right:12px;z-index:6;width:min(355px,90%);box-shadow:var(--shadow);border:1px solid var(--line);border-radius:16px}
+.brRodape #draft:read-only{height:34px!important;overflow:hidden;scrollbar-width:none}
+.noSatz .brRodape #draft:read-only::placeholder{color:transparent}
+.noSatz .brHistorico .brEspera>small{display:block;padding:4px 0}
+@media(hover:hover) and (pointer:fine){
+  .noSatz .brMenu summary:hover,.noSatz .brMenu button:hover{background:var(--accent-soft)}
+}
+
+/* Prática individual. O Campus continua dono dos comandos e do áudio. */
+.brCena .brHistorico {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb,var(--ink) 19%,transparent) transparent;
+}
+body.noSatz:has(#campus > section :is(#match,#words)) #satzBar {
+  padding-block: 4px;
+  border-bottom: 1px solid var(--line);
+}
+body.noSatz:has(#campus > section :is(#match,#words)) #satzBar strong {font-size:18px}
+.noSatz #campus:has(> section :is(#match,#words)) {
+  max-width: 826px;
+  padding-block: 8px 20px;
+}
+.noSatz #campus:has(> section :is(#match,#words)) > .row {float:right;margin:0}
+.noSatz #campus:has(> section :is(#match,#words)) > .row em {display:none}
+.noSatz #campus:has(> section :is(#match,#words)) > h1 {margin:0 0 10px;font-size:23px;line-height:44px}
+.noSatz #campus > section:has(#match,#words) {
+  clear:both;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:12px 8px;
+  padding:clamp(16px,3vw,32px);
+  margin:0;
+  border-radius:16px;
+  box-shadow:0 8px 24px -16px color-mix(in srgb,var(--ink) 24%,transparent);
+}
+.noSatz #campus > section:has(#match,#words) > * {grid-column:1/-1;margin:0;min-width:0}
+.noSatz #campus > section:has(#match,#words) > .wrap:has(#mic) {grid-column:1}
+.noSatz #campus > section:has(#match,#words) > .wrap:last-of-type {grid-column:2}
+.noSatz #campus > section:has(#match,#words) > .wrap button {min-height:44px}
+.noSatz #campus > section:has(#match) > h2 {
+  font:500 clamp(26px,3.6vw,38px)/1.22 var(--font-de);
+  text-wrap:pretty;
+}
+.noSatz #campus > section:has(#match) > p:first-of-type {font-size:17px;color:var(--ink-2)}
+.noSatz #campus > section:has(#match) > p:last-of-type {
+  border-top:1px solid var(--line);
+  padding-top:16px;
+  color:var(--ink-2);
+  font-size:14px;
+}
+.noSatz #campus > section:has(#match) .primary {
+  color:var(--accent-strong);background:var(--accent-soft);border-color:transparent;box-shadow:none
+}
+.noSatz #campus > section:has(#match) button:has(#mic):not(.gravando) {
+  background:var(--accent);color:var(--accent-ink);border-color:transparent
+}
+.noSatz #campus > section:has(#match) #match {order:1}
+.noSatz #campus > section:has(#match) #match:empty {display:none}
+.noSatz #campus > section:has(#words) > p:first-of-type {
+  font:550 clamp(17px,2vw,22px)/1.38 var(--font);
+  letter-spacing:-.015em;text-wrap:pretty
+}
+.noSatz #campus > section:has(#words) > label {font-size:13px;gap:5px}
+.noSatz #campus > section:has(#match,#words) #mine {max-width:100%}
+.noSatz #campus > section:has(#match,#words) #mic::before {
+  content:"";display:inline-block;width:18px;height:18px;margin-right:5px;
+  vertical-align:-4px;background:currentColor;mask-size:contain;mask-repeat:no-repeat
+}
+.noSatz #campus > section:has(#words) #draft {
+  font:400 20px/1.4 var(--font-de);
+  height:clamp(96px,17dvh,180px);
+  min-height:88px;padding:12px 16px;margin:0;
+  background:var(--bg);resize:vertical;scrollbar-width:thin
+}
+.noSatz #campus > section:has(#words) #draft:focus {border-color:var(--accent);background:var(--surface)}
+.noSatz #campus > section:has(#words) > small:last-child {font-size:12px;line-height:1.4}
+@media(max-width:600px){
+  .noSatz #campus > section:has(#match,#words) {gap:8px 4px;padding:14px}
+  .noSatz #campus > section:has(#match,#words) > .wrap button {font-size:13px;padding-inline:9px}
+  .noSatz #campus > section:has(#words) .satzComo {font-size:13px;line-height:1.35}
+}
+@media(max-width:355px){
+  .noSatz #campus > section:has(#match,#words) > .wrap:last-of-type {grid-column:1/-1}
+}
+
+/* Resposta e revisão da prática individual */
+.noSatz #campus > section:has(#match) .wrap {align-items:center;gap:8px}
+.noSatz #campus > section:has(#match) select {margin:0;min-height:44px}
+.noSatz #campus > section:has(#match) .prOuvir {background:var(--accent-soft);color:var(--accent-strong);border-color:transparent}
+.noSatz #campus > section:has(#match) :is(#mine,.prOuvir[hidden]),.prEstado:empty {display:none}
+.noSatz #campus > section:has(#match,#words) button.gravando {
+  background:#b32938;color:white;border-color:transparent
+}
+.noSatz #campus > section:has(#match,#words) button.gravando #mic::before {mask:none;border-radius:2px;width:12px;height:12px;vertical-align:0}
+.noSatz #campus .prEstado {color:var(--danger);font-size:13px}
+.noSatz #campus > section:has(#match) > .wrap:has(#mic) {align-self:start}
+.noSatz #campus > section:has(#match) > .wrap:last-of-type {align-self:start}
+.noSatz #campus > section:has(#match) > p:last-of-type {line-height:1.7}
+.noSatz #campus > section:has(#words) .prMeta {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.noSatz #campus .prMeta > * {margin:0}
+.noSatz #campus > section:has(#words) > .satzTroca,
+.noSatz #campus > section > #match:not(:empty) {
+  border-radius:15px 15px 5px 15px;background:var(--accent-soft);padding:14px 18px
+}
+.noSatz #campus :is(#match,.satzTroca) mark {background:rgba(242,181,90,.28);color:inherit;border-radius:4px}
+.noSatz #campus > section:has(#words) .satzTroca p[lang=de],
+.noSatz #campus #match p[lang=de] {font:450 21px/1.35 var(--font-de);margin:2px 0 10px;overflow-wrap:anywhere}
+.noSatz #campus .prRever {justify-content:flex-end;gap:6px}
+.noSatz #campus .prRever button:not(.primary) {background:transparent;border-color:transparent;color:var(--accent-strong)}
+@media(max-width:600px){
+  .noSatz #campus > section:has(#match) .wrap {gap:4px}
+  .noSatz #campus > section:has(#match) .wrap:has(.prOuvir:not([hidden])) button {padding-inline:5px;font-size:12px}
+  .noSatz #campus > section:has(#match) select {padding-inline:6px;font-size:14px}
+  .noSatz #campus > section:has(#match,#words) .wrap:has(#mic) {flex-wrap:wrap}
+  .noSatz #campus .prEstado {flex-basis:100%;font-size:12px}
+}
+
+.noSatz #campus > section:has(#match) .wrap :is(.primary,.prOuvir) {font-weight:600}
+.noSatz #campus #match .prIgual {display:block;font:650 16px/1.4 var(--font);margin-bottom:6px;color:var(--accent-strong)}
+.noSatz #campus #match details {margin:0;padding:0}
+.noSatz #campus #match summary {padding:6px 0 0;min-height:0}
+.noSatz #campus > section > #match:has(details:not([open])) {padding-bottom:10px}
 
 #satzBar #satzBack{display:inline-flex}#satzBar{display:flex;flex-wrap:wrap;padding-top:max(12px,env(safe-area-inset-top))}#satzBar strong{font-size:20px}#satzBar button{min-height:44px}body.noSatz input{font-size:16px}

@@ -327,7 +327,7 @@ function renderHoje(load) {
   $("homeProduction").classList.toggle("primary", !!cardsNext);
   // O botão diz a tarefa (revisar / aprender) e o tempo; o modo (produção) fica na linha de baixo.
   const mins = Math.max(1, Math.ceil((load.dueProd + load.fresh) * averageSeconds() / 60));
-  $("homeProduction").textContent = load.dueProd ? "Começar revisão · ~" + mins + " min" : load.fresh ? "Aprender " + plural(load.fresh, "frase nova", "frases novas") + " · ~" + mins + " min" : "Estudar mais novas";
+  $("homeProduction").textContent = load.dueProd ? "Começar revisão · ~" + mins + " min" : load.fresh ? "Aprender frases · ~" + mins + " min" : "Estudar mais novas";
   // Treino encerrado no meio: a porta principal é continuar de onde parou.
   const resume = typeof resumeInfo === "function" ? resumeInfo() : null;
   if (resume) {

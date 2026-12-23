@@ -65,11 +65,7 @@ function renderMenschen() {
       : h("button", {class: "small", type: "button", onclick: () => msSetLesson(l.n)}, "Estou nesta lição"));
   const blocks = [msGoalsBlock(l), msCardsBlock(l), msGramBlock(l), msAudioBlock(l), msWordsBlock(l), msTalkBlock(l)].filter(Boolean);
   // Lição com aula preparada: a porta é a aula (passos na ordem do livro); o material solto fica em “Tudo da lição”.
-  if (l.n === 1 && l.passos && typeof msAulaHome === "function") {
-    const [course, more] = msAulaHome(l, blocks);
-    return fill(box, strip, msAlbumHome(l,course), head, course, more);
-  }
-  if (l.passos && typeof msAulaHome === "function") return fill(box, strip, head, ...msAulaHome(l, blocks));
+  if (l.passos && typeof msAulaHome === "function") return fill(box, strip, ...msAulaHome(l, blocks));
   fill(box, strip, head, h("div", {class: "ms-grid"}, ...blocks));
 }
 function msSetLesson(n) {
@@ -193,15 +189,21 @@ function msTalk(l) {
    (uso "pausas") começam em repetir e em ler. As anotações (tradução, quem fala, correção do Whisper, avisos) e o glossário
    vêm de Menschen/satz/notas (fora do Git); sem elas, a faixa mostra só o texto do Whisper. */
 const MS_MODES = {
-  cena: [["ouvir", "1 · Ouvir"], ["ler", "2 · Ler"], ["denovo", "3 · Ouvir de novo"], ["repetir", "4 · Repetir"], ["ditado", "Ditado"]],
-  outra: [["ler", "Ler e ouvir"], ["repetir", "Repetir"], ["ditado", "Ditado"]]
+  cena: [["ouvir", "1 · Ouvir"], ["ler", "2 · Ler"], ["denovo", "3 · Ouvir de novo"], ["repetir", "4 · Repetir"]],
+  outra: [["ler", "Ler e ouvir"], ["repetir", "Repetir"]]
 };
+/* Contar a cena só existe dentro do passo (usa as palavras dele); o ditado e o papel são prática a mais. */
+function msModes(t) {
+  const cena = t.uso === "cena";
+  return [...MS_MODES[cena ? "cena" : "outra"], ...(cena && menschen.passo && typeof msTellView === "function" ? [["contar", "5 · Contar"]] : [])];
+}
 const MS_MODE_HELP = {
   ouvir: "Ouça a cena inteira sem ler. Tente pegar só quem fala e o que acontece.",
   ler: "Leia ouvindo. Toque numa palavra para ver o que ela quer dizer e em PT para ver a tradução da frase.",
   denovo: "Ouça de novo, sem o texto. Agora você deve entender bem mais; toque numa frase só se precisar.",
   repetir: "Uma frase por vez: ouça e repita igual, no mesmo ritmo.",
   pausas: "O próprio áudio deixa uma pausa depois de cada parte: repita em voz alta junto.",
+  contar: "",
   ditado: "Ouça cada frase e escreva o que ouviu."
 };
 /* Junta a transcrição às anotações (pela frase do Whisper): t corrigido, q = quem fala, pt, cue = aviso gravado. */
@@ -270,6 +272,7 @@ function msStop() {
     if (menschen.mode === "papel") menschen.mode = "ouvir";
   }
   if (menschen.audio) menschen.audio.pause();
+  if (menschen.slice) menschen.slice.pause();
   menschen.until = null;
   menschen.onUntil = null;
   menschen.rtk = (menschen.rtk || 0) + 1;
@@ -339,11 +342,11 @@ function msTrackView(box) {
   msRenderPlayer();
 }
 /* Linha de cima do passo e da faixa: “‹ Lektion N · tema” à esquerda e a página do livro numa pílula à direita. */
-function msHeadTop(l, pag, onBack) {
+function msHeadTop(l, pag, onBack, onPag = null) {
   return h("div", {class: "ms-head-top"},
     h("button", {class: "quiet small ms-back", type: "button", onclick: onBack}, icon("back", 16),
       h("span", {class: "ms-back-txt"}, h("b", {text: "Lektion " + l.n}), h("span", {class: "ms-back-tema", text: " · " + l.tema}))),
-    pag ? h("span", {class: "ms-pag", text: pag}) : null);
+    pag && onPag ? h("button", {class: "small ms-open-book", type: "button", onclick: onPag}, iconText("book", pag)) : pag ? h("span", {class: "ms-pag", text: pag}) : null);
 }
 /* Contador “Frase X de Y” com a barrinha de progresso ao lado. */
 function msCounter(label, pos, total) {
@@ -401,32 +404,17 @@ function msCleanRepeat(expected, heard) {
   const pct = d.total ? (d.correct - d.near * .5) / d.total : 0, extra = d.ops.filter(o => o[0] === "del").length;
   return {heard: cleaned, pct, extra, ok: !!cleaned && pct >= .85 && extra <= 1};
 }
-// Piloto local da faixa 02. Limites em segundos, nas pausas entre turnos.
-// Recusar outra edição em vez de tocar cortes incompatíveis.
+/* Assumir um papel: os cortes de cada cena (Menschen/satz/papeis.json, conferidos com o Whisper) vêm junto da faixa.
+   Só vale se o número de falas bater com os cortes. Papel = quem fala pelo menos duas vezes. */
 function msRolePlan(id, data) {
-  if (id !== "kb-02" || !data?.annotated) return null;
-  const turns = [];
-  for (const line of data.sents) {
-    const who = msSpeakerLabel(line.q);
-    if (!who || line.cue) continue;
-    let turn = turns[turns.length - 1];
-    if (!turn || turn.name !== who.name) {
-      turn = {name:who.name, lines:[]};
-      turns.push(turn);
-    }
-    turn.lines.push(line);
-  }
-  const cuts = [11.9,14.95,24.15,25.88,27.2,31.3,39.55,43.92,48.87,53.68,61.6,66.73,72.5];
-  if (turns.length !== cuts.length - 1) return null;
-  const roles = [turns[1].name, turns[2].name];
-  for (let i=0; i<turns.length; i++) {
-    const t = turns[i];
-    if (i && t.name !== roles[(i-1)%2]) return null;
-    if (!i && roles.includes(t.name)) return null;
-    t.start = cuts[i]; t.end = cuts[i+1];
-    if (!t.lines.every(x => x.s >= t.start*1000 - 300 && x.e <= t.end*1000 + 300 && x.e > x.s)) return null;
-  }
-  return {turns, roles};
+  const roles = data && data.annotated && data.roles;
+  if (!roles || !Array.isArray(roles.cuts)) return null;
+  const turns = msRoleTurns(data);
+  if (turns.length < 4 || roles.cuts.length !== turns.length + 1) return null;
+  const n = {};
+  turns.forEach((t, i) => { t.start = roles.cuts[i]; t.end = roles.cuts[i + 1]; n[t.name] = (n[t.name] || 0) + 1; });
+  const names = Object.keys(n).filter(x => n[x] > 1).slice(0, 4);
+  return names.length ? {id, dur: roles.dur, turns, roles: names} : null;
 }
 function msRoleCancel(r) {
   r.run++;
@@ -447,13 +435,13 @@ async function msRolePlay(r, compare = "") {
     await ctx.resume();
     if (!current()) return;
     if (!r.buffer) {
-      const response = await fetch("menschen/audio/kb-02");
+      const response = await fetch("menschen/audio/" + r.id);
       if (!response.ok) throw Error();
       const data = await response.arrayBuffer();
       if (!current()) return;
       const buffer = await ctx.decodeAudioData(data);
       if (!current()) return;
-      if (Math.abs(buffer.duration - 78.08) > .5) throw Error();
+      if (Math.abs(buffer.duration - r.dur) > .5) throw Error();
       r.buffer = buffer;
     }
     const mine = compare === "mine";
@@ -548,21 +536,22 @@ function msSetMode(k) { msStop(); Object.assign(menschen, {mode: k, dk: 0, pop: 
 function msRenderPlayer() {
   const box = $("msPlayer"), t = menschen.track;
   if (!box || !t) return;
-  const d = menschen.data, modes = MS_MODES[t.uso === "cena" ? "cena" : "outra"];
+  const d = menschen.data, modes = msModes(t);
   const seg = h("div", {class: "segmented seg ms-seg", role: "group", "aria-label": "Etapa"}, ...modes.map(([k, label]) =>
     h("button", {type: "button", "aria-pressed": String(menschen.mode === k), onclick: () => msSetMode(k)}, label)));
+  const foot = () => { if (typeof msOuvirFoot === "function") msOuvirFoot(); };
   if (!d) return fill(box, seg, h("p", {class: "muted", text: "Carregando o texto…"}));
   if (d.error || !d.sents.length) return fill(box, seg, h("p", {class: "muted", text: "Esta faixa ainda não tem texto."}));
   const plan = msRolePlan(t.id,d);
-  if (plan && menschen.mode === "papel") return fill(box,seg,msRoleView(plan));
-  const roleBtn = plan ? h("button",{id:"msRole",type:"button",class:"small",onclick:()=>msSetMode("papel")},"Assumir um papel") : null;
-  const help = h("p", {class: "ms-help", text: MS_MODE_HELP[t.uso === "pausas" && menschen.mode === "ler" ? "pausas" : menschen.mode]});
-  const body = {ouvir: msListenView, ler: msReadView, denovo: msReadView, repetir: msRepeatView, ditado: msDictation}[menschen.mode](d);
-  fill(box, seg, roleBtn, help, body);
+  const more = (k, id, label) => h("button", {id, type: "button", class: "quiet small", "aria-pressed": String(menschen.mode === k), onclick: () => msSetMode(k)}, label);
+  const extra = h("div", {class: "ms-extra-modes"}, h("span", {class: "muted small-text", text: "Para treinar mais:"}), more("ditado", "msDitado", "Ditado"), plan ? more("papel", "msRole", "Assumir um papel") : null);
+  if (plan && menschen.mode === "papel") { fill(box, seg, extra, msRoleView(plan)); foot(); return; }
+  const helpText = MS_MODE_HELP[t.uso === "pausas" && menschen.mode === "ler" ? "pausas" : menschen.mode];
+  const help = helpText ? h("p", {class: "ms-help", text: helpText}) : null;
+  const body = {ouvir: msListenView, ler: msReadView, denovo: msReadView, repetir: msRepeatView, ditado: msDictation, contar: x => msTellView(x)}[menschen.mode](d);
+  fill(box, seg, extra, help, body);
   msSyncPlay();
-  // No passo da aula, o “Próximo” do rodapé só fica verde depois de ouvir a cena inteira.
-  const foot = document.querySelector("#menschenRoot .ms-ouvir > .ms-foot .ms-next");
-  if (foot) foot.classList.toggle("primary", !!menschen.heard || t.uso !== "cena");
+  foot();
 }
 function msFirst(d) { return Math.max(0, d.sents.findIndex(s => !s.cue)); }
 /* 1 · Ouvir: a situação, o botão grande e as falas borradas (dá para ver quem fala e quando, sem ler). */
@@ -572,7 +561,7 @@ function msListenView(d) {
     ctx && ctx.sobre ? h("div", {class: "ms-situ"}, h("b", {class: "label", text: "A situação"}), h("p", {text: ctx.sobre}),
       ctx.quem ? h("p", {class: "muted small-text", text: "Quem fala: " + ctx.quem}) : null) : null,
     menschen.heard ? h("div", {class: "ms-after"}, h("p", {text: "Terminou. Deu para pegar quem fala e o que acontece? Agora leia com a tradução."}),
-      h("div", {class: "row"}, h("button", {class: "primary", type: "button", onclick: () => msSetMode("ler")}, "2 · Ler com a tradução"),
+      h("div", {class: "row"}, menschen.passo ? null : h("button", {class: "primary", type: "button", onclick: () => msSetMode("ler")}, "2 · Ler com a tradução"),
         h("button", {class: "small", type: "button", onclick: () => { menschen.heard = false; msRenderPlayer(); msPlayFrom(first); }}, iconText("repeat", "Ouvir de novo")))) : null,
     h("div", {class: "ms-script"},
       h("div", {class: "ms-script-bar ms-listen-ctrl"},
@@ -593,7 +582,7 @@ function msReadView(d) {
       onchange: e => { menschen.allPt = e.target.checked; msRenderPlayer(); }}), " Todas as traduções") : null,
     h("div", {class: "ms-time", "aria-hidden": "true"}, h("span", {id: "msTimeBar"})));
   const after = hidden && menschen.heard ? h("div", {class: "ms-after"}, h("p", {text: "Pronto. Agora repita a cena frase por frase, no mesmo ritmo."}),
-    h("div", {class: "row"}, h("button", {class: "primary", type: "button", onclick: () => msSetMode("repetir")}, "4 · Repetir"))) : null;
+    menschen.passo ? null : h("div", {class: "row"}, h("button", {class: "primary", type: "button", onclick: () => msSetMode("repetir")}, "4 · Repetir"))) : null;
   return h("div", null, h("div", {class: "ms-script"}, controls, h("ol", {class: "ms-sents" + (hidden ? " hidden-text" : "")}, ...d.sents.map((s, i) => msSentRow(d, s, i, hidden)))), after);
 }
 function msSentRow(d, s, i, hidden) {
@@ -654,7 +643,7 @@ function msRepeatView(d) {
     phase === "conferindo" ? h("p", {class: "muted", text: "Conferindo o que você disse…"}) : null,
     phase === "falar" ? h("p", {class: "gb-turn-title"}, icon("speech", 18), "Agora repita em voz alta.") : null,
     r ? h("div", {class: "ms-rep-res " + (r.ok ? "ok" : "no")},
-      h("p", {class: "aula-status", text: !r.heard ? "Não ouvi nada." : r.ok ? "A transcrição ficou próxima do original. Isso não avalia a pronúncia." : "Compare com o que o app transcreveu. As palavras em verde coincidem."}),
+      h("p", {class: "aula-status", text: !r.heard ? "Não ouvi nada." : r.ok ? "Muito bem, saiu igual." : "Compare: em verde, o que o app entendeu igual."}),
       r.heard ? diffLine(s.t, r.heard).line : null,
       r.echo ? h("p", {class: "muted small-text", text: "O app ouviu a frase duas vezes (eco do alto-falante): contei uma vez só."}) : null) : null,
     h("div", {class: "row"},
@@ -762,16 +751,6 @@ function msAlbumArt(which,caption) {
 }
 function msAlbumButton(text,fn,primary=false) {
   return h("button",{type:"button",class:primary?"primary ma-cta":"quiet ma-link",onclick:fn},text);
-}
-function msAlbumHome(l,course) {
-  const next=msNextPasso(l);
-  return h("section",{class:"ma ma-home ma-split"},
-    h("div",null,h("p",{class:"ma-tag",text:"Menschen A2.1  /  Lição 01"}),
-      h("h2",null,"Guten Tag, ",h("em",{text:"Luiz."})),
-      h("p",{text:"Hoje você vai contar uma história de família em alemão. Tudo começa com uma fotografia."}),
-      h("div",{class:"row"},msAlbumButton("Abrir álbum de família →",()=>msAlbumGo(1),true),
-        msAlbumButton(next?"Ir ao passo "+(l.passos.indexOf(next)+1):"Rever os passos",()=>course.scrollIntoView({block:"start",behavior:scrollBehavior()})))),
-    msAlbumArt(0));
 }
 function msAlbumStop() {
   const a=menschen.album;

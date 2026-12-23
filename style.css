@@ -1458,20 +1458,17 @@ html.wco .reader-detail { top: calc(var(--rdbar, 60px) + 14px + var(--tb)); max-
 .rd-tip-text { margin: 0; font-size: var(--type-small); line-height: 1.45; color: var(--ink); }
 .rd-tip-topics { display: flex; flex-wrap: wrap; gap: .35rem; }
 .rd-tip-topics .chip { min-height: 30px; font-size: var(--type-meta); background: var(--surface); border-color: var(--warn-line); color: var(--ink-2); }
-/* Palavras citadas pela dica: segunda passada de marca-texto (faixa mais forte na metade de baixo, pontas afinadas como a ponta
-   chanfrada da caneta), desenhada da esquerda para a direita. Passar o mouse na Gramática do painel deixa a faixa cheia. */
-:root { --tip-ink: rgba(236, 160, 40, .5); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tip-ink: rgba(240, 179, 90, .42); } }
-:root[data-theme="dark"] { --tip-ink: rgba(240, 179, 90, .42); }
-#rdText .rd-w.tip { border-radius: 3px 5px 4px 2px;
-  background-image: linear-gradient(100deg, transparent 0, var(--tip-ink) .18em, var(--tip-ink) calc(100% - .14em), transparent 100%);
-  background-repeat: no-repeat; background-position: 0 92%; background-size: 100% 44%;
-  transition: background-size .3s var(--ease), background-position .3s var(--ease); }
+/* Palavras citadas pela dica: um traço fino embaixo, desenhado da esquerda para a direita (23/12/2026; antes era marca-texto).
+   A palavra tocada já tem o sublinhado verde, então não leva os dois. */
+:root { --tip-ink: #c98a1b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tip-ink: #d9a441; } }
+:root[data-theme="dark"] { --tip-ink: #d9a441; }
+#rdText .rd-w.tip { background-image: linear-gradient(var(--tip-ink), var(--tip-ink)); background-repeat: no-repeat; background-position: 0 100%; background-size: 100% 2px; }
+#rdText .rd-w.tip.on { background-image: none; }
 @media (prefers-reduced-motion: no-preference) {
   #rdText .rd-w.tip { animation: tip-pen .34s cubic-bezier(.45, .05, .3, 1) var(--tip-d, 0ms) both; }
 }
-@keyframes tip-pen { from { background-size: 0% 44%; } }
-@media (hover: hover) { .reader:has(.rd-gram:hover) #rdText .rd-w.tip { background-size: 100% 88%; background-position: 0 70%; } }
+@keyframes tip-pen { from { background-size: 0% 2px; } }
 @media (hover: hover) { .reader:has(#rdText .rd-w.tip:hover) .rd-gram .rd-tip { border-left-color: #f2a528; } }
 .rd-acts { position: relative; align-items: center; }
 .rd-acts-more { position: relative; }
@@ -2229,10 +2226,6 @@ body.rd-paper-noite .main-col { --bg: #0f1413; --surface: #161d1c; --surface-2: 
 @media (max-width: 600px) { .ms-title { font-size: var(--type-subhead); } .ms-grid { grid-template-columns: 1fr; } }
 /* Menschen: aula da lição (menschen-aula.js) e o tocador em etapas (menschen.js) */
 .ms-home { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1rem; align-items: start; margin-bottom: 1rem; }
-.ms-hero { display: grid; gap: .45rem; justify-items: start; margin: 0; border-color: var(--accent-soft); }
-.ms-hero-title { margin: 0; font-size: var(--type-subhead); line-height: 1.3; }
-.ms-hero-sobre { margin: .1rem 0 .4rem; line-height: 1.55; color: var(--ink-2); max-width: 62ch; }
-.ms-hero .ms-bar { width: 100%; margin-top: .5rem; }
 .ms-passos-box { margin: 0; display: grid; gap: .5rem; }
 .ms-passos-box h3 { margin: 0; }
 .ms-passos { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
@@ -2506,14 +2499,7 @@ body.rd-paper-noite .main-col { --bg: #0f1413; --surface: #161d1c; --surface-2: 
 .mr-d { font-family: var(--font-de); font-size: 1.03em; }
 .mr-legenda .mr { background: none; box-shadow: none; font-weight: 600; }
 .mr-legenda .mr-v { box-shadow: inset 0 0 0 1px var(--vb-1); }
-.mr-aula .fx-wlabel { text-transform: none; letter-spacing: 0; font-size: var(--type-small); font-weight: 650; color: var(--accent-strong); }
-.mr-aula .fx-complete { background: var(--accent-soft); border-color: transparent; padding: .95rem 1.05rem; }
-.mr-aula .fx-complete .fx-gapline input.fx-gap { background: var(--surface); }
 .fx-gaphint { font-family: var(--font); font-size: .84em; color: var(--ink-3); }
-.mr-aula .fx-troca { background: none; border: 0; padding: 0; }
-.mr-aula .trap b { text-transform: none; letter-spacing: 0; font-size: var(--type-small); }
-.mr-aula .trap-wrong, .mr-aula .trap-right { font-family: var(--font-de); font-size: var(--type-lead); }
-.mr-aula .trap-wrong span, .mr-aula .trap-right > span:first-child { margin-right: .35em; }
 .mr-aula { gap: 1.1rem; }
 .mr-aula .fx-table { min-width: 0; }
 .mr-aula .fx-table td, .mr-aula .fx-table th { font-weight: 450; }
@@ -2523,7 +2509,6 @@ body.rd-paper-noite .main-col { --bg: #0f1413; --surface: #161d1c; --surface-2: 
 .mr-ideias { display: grid; gap: 2rem; }
 .mr-ideia { display: grid; gap: .75rem; min-width: 0; scroll-margin-top: calc(var(--tb, 0px) + 1rem); animation: art-in .3s var(--ease); }
 .mr-ideia + .mr-ideia { border-top: 1px solid var(--line); padding-top: 1.8rem; }
-.mr-ideia .trap { margin: 0; }
 .mr-titulo { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: var(--type-lead); font-weight: 650; line-height: 1.3; }
 .mr-num { flex: none; display: grid; place-items: center; width: 1.65rem; height: 1.65rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-size: var(--type-small); font-weight: 700; }
 .mr-fala { margin: 0; font-size: var(--type-body); line-height: 1.6; max-width: 65ch; }
@@ -2534,7 +2519,6 @@ body.rd-paper-noite .main-col { --bg: #0f1413; --surface: #161d1c; --surface-2: 
 .mr-lado-row p { margin: 0; }
 .mr-pt { color: var(--ink-2); }
 .mr-de { display: flex; align-items: center; gap: .4rem; font-family: var(--font-de); font-size: var(--type-lead); line-height: 1.5; }
-.trap .mr-porque { font-size: var(--type-body); line-height: 1.5; margin-top: .45rem; }
 .mr-more { align-items: center; }
 .mr-fim { display: grid; gap: 1rem; }
 .mr-fim:empty { display: none; }
@@ -4380,8 +4364,6 @@ button.trail-step[aria-pressed="true"] .trail-seg { box-shadow: 0 0 0 2px color-
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ms-elev: var(--surface-3); } }
 
 /* Etapa 1.1: dentro de um passo ou faixa, o cabeçalho da tela some (o passo tem o seu, com “‹ Lektion N”). */
-#view-menschen:has(.ma-home) > .page-head,
-body.ms-open #view-menschen > .page-head { display: none; }
 @media (max-width: 600px) { body.ms-open .mini-title, body.ms-open .hub-back { display: none !important; } }
 #view-menschen .ms-passo-head { justify-items: stretch; gap: .35rem; margin-bottom: .4rem; }
 #view-menschen .ms-head-top { display: flex; align-items: center; justify-content: space-between; gap: .4rem 1rem; flex-wrap: wrap; min-width: 0; }
@@ -4469,8 +4451,6 @@ body.ms-open #view-menschen > .page-head { display: none; }
 #view-menschen .ms-passos > li:only-child::before { display: none; }
 #view-menschen .ms-passo, #view-menschen .ms-fecho-item { position: relative; }
 #view-menschen .ms-passo-n { position: relative; }
-#view-menschen .ms-passo.next { border-color: transparent; background: color-mix(in srgb, var(--accent-soft) 55%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
-#view-menschen .ms-passo.next .ms-passo-n { background: var(--surface); }
 #view-menschen .ms-fecho-item { border-top: 0; margin-top: 0; border-radius: var(--radius); }
 
 /* Etapa 2.3: as duas revisões lado a lado. */
@@ -4485,10 +4465,10 @@ body.ms-open #view-menschen > .page-head { display: none; }
 :root[data-theme="dark"] #view-menschen .ms-card-stage { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), var(--shadow); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #view-menschen .ms-card-stage { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), var(--shadow); } }
 #view-menschen .ms-card-stage .aula-result { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
-#view-menschen .ms-counter { display: flex; align-items: center; gap: .75rem; }
-#view-menschen .ms-counter .ms-kicker { flex: none; font-variant-numeric: tabular-nums; }
-#view-menschen .ms-mini-bar { flex: 1; max-width: 180px; height: 4px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 11%, transparent); overflow: hidden; }
-#view-menschen .ms-mini-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width var(--t-card) var(--ease-out); }
+.ms-counter { display: flex; align-items: center; gap: .75rem; }
+.ms-counter .ms-kicker { flex: none; font-variant-numeric: tabular-nums; }
+.ms-mini-bar { flex: 1; max-width: 180px; height: 4px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 11%, transparent); overflow: hidden; }
+.ms-mini-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width var(--t-card) var(--ease-out); }
 #view-menschen .umlaut-row { margin-top: -.2rem; gap: .25rem; }
 #view-menschen .umlaut-row button { min-height: 32px; min-width: 34px; padding: .1rem .55rem; font-family: var(--font-de); font-size: var(--type-body); background: var(--surface-2); border-color: var(--group-line); }
 #view-menschen .umlaut-row[hidden] { display: none; }
@@ -4550,18 +4530,8 @@ body.ms-open #view-menschen > .page-head { display: none; }
 @media (max-width: 600px) { #view-menschen .ms-intro-card { padding: 1rem 1.05rem; } #view-menschen .ms-wlist { padding: .3rem .8rem; } }
 
 /* Etapa 5.2: cada ideia da regra numa ficha; marca do verbo macia; “Agora você” tonal. */
-#view-menschen .mr-ideias { gap: 1.1rem; }
-#view-menschen .mr-ideia { background-color: var(--surface); background-image: var(--paper-grain); background-size: 120px 120px; border: 1px solid var(--group-line);
-  border-radius: var(--r-lg); padding: 1.35rem 1.5rem; box-shadow: var(--shadow-sm); }
-#view-menschen .mr-ideia + .mr-ideia { border-top: 1px solid var(--group-line); padding-top: 1.35rem; }
-@media (max-width: 600px) { #view-menschen .mr-ideia { padding: 1.05rem 1rem; } }
 .mr-v { background: color-mix(in srgb, var(--vb-1) 11%, transparent); box-shadow: inset 0 -1.5px 0 var(--vb-1); padding: .04em .32em; border-radius: 5px; }
 .mr-legenda .mr-v { background: none; box-shadow: inset 0 -1px 0 var(--vb-1); padding: 0; }
-#view-menschen .mr-aula .fx-complete { background: color-mix(in srgb, var(--accent-soft) 60%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); border-radius: var(--r-md); }
-#view-menschen .mr-aula .fx-complete .fx-gapline input.fx-gap { background: color-mix(in srgb, var(--surface) 88%, transparent); border-bottom: 2px solid var(--line-strong); }
-#view-menschen .mr-aula .fx-complete .fx-gapline input.fx-gap:focus { border-bottom-color: var(--accent); background: var(--surface); }
-#view-menschen .mr-aula .fx-complete .fx-gapline input.fx-gap.ok { border-bottom-color: var(--good); }
-#view-menschen .mr-aula .fx-complete .fx-gapline input.fx-gap.no { border-bottom-color: var(--danger); }
 
 /* ============ Teoria ativa nas fichas e no Menschen (25/11/2026, pedido em _dev/.cache/PEDIDO-MENSCHEN-TEORIA.md). ============ */
 /* Etapa 1: lacuna com 2ª chance (âmbar, sacudida curta) e o botão ✓ para quem não tem Enter à mão. */
@@ -5110,7 +5080,6 @@ body.rd-bar-up #readingBook .rd-bar-phone:has(.rd-cap-menu[open]) { transform: n
 #menschenRoot .ma { --ma-green:var(--accent-strong); color:var(--ink); font-size: var(--type-body); }
 #menschenRoot .ma-page { display:grid; grid-template-rows:auto 1fr auto; min-height:calc(100dvh - var(--tb,0px) - 5rem); }
 .ma-split { display:grid; grid-template-columns:1fr 1fr; gap:clamp(2rem,5vw,5rem); align-items:center; padding:3rem 2%; }
-#menschenRoot .ma-home { padding:2.5rem 2%; border-bottom:1px solid var(--line); margin-bottom:1.4rem; }
 .ma-figure { margin:0; min-width:0; }
 .ma-art { background-image:url("menschen-album.webp"); aspect-ratio:1.5; background-size:202% 202%; border-radius:12px; }
 .ma-art-1 { background-position:right top; }
@@ -5215,7 +5184,7 @@ body.rd-bar-up #readingBook .rd-bar-phone:has(.rd-cap-menu[open]) { transform: n
 .nav-by-key :is(button, summary):active { transform: none; transition: none; }
 
 /* BLITZ na versão web */
-body.inBlitz {overflow:hidden}
+html:has(body.inBlitz) {overflow:hidden}
 .blitz-frame {position:fixed;inset:0;width:100%;height:100%;height:100dvh;z-index:10000;border:0;background:var(--bg)}
 
 /* O motivo da recomendação e os atalhos não competem com Continuar. */

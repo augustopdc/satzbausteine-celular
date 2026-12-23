@@ -267,9 +267,7 @@ function rdContinueNode(b, open) {
   const pos = bookPosition(b.id) || {ch: 0, sel: -1}, pct = rdBookPct(b, pos), bar = h("i");
   rdGrow(bar, "hero|" + b.id, pct);
   const saved = typeof savedWordsOf === "function" ? savedWordsOf(b.id).length : 0;
-  const weekMin = typeof rdWeek === "function" ? Math.round(rdWeek().ms / 60000) : 0;
   const cover = rdCoverNode(b), chName = rdChapterName(b, pos.ch), when = rdWhen(pos.at);
-  const stat = (ic, big, small) => h("div", {class: "rd-stat"}, icon(ic, 22), h("span", null, h("b", {text: big}), h("small", {text: small})));
   const card = h("section", {class: "rd-continue", "aria-label": "Lendo agora: " + b.title},
     h("button", {class: "shelf-book rd-continue-cover", type: "button", "data-book": b.id, "aria-label": "Continuar " + b.title, onclick: open}, cover),
     h("div", {class: "rd-continue-text"},
@@ -284,11 +282,9 @@ function rdContinueNode(b, open) {
       typeof rdClarityFor === "function" ? rdClarityNode(rdClarityFor(b.id, ((readingState().diff || {})[b.id] || {}).fam)) : null,
       h("div", {class: "rd-continue-act"},
         h("button", {class: "primary rd-go", type: "button", onclick: open}, icon("play", 18), h("span", {text: "Continuar lendo"})),
-        when ? h("span", {class: "rd-when-pill"}, icon("bookmark", 17), h("span", {text: when})) : null),
-      h("div", {class: "rd-stats"},
-        stat("bookOpen", pct + "%", "do livro"),
-        stat("clock", weekMin + " min", "nesta semana"),
-        stat("bookmark", String(saved), saved === 1 ? "palavra guardada" : "palavras guardadas"))));
+        when ? h("span", {class: "rd-when", text: when}) : null),
+      // A porcentagem e os minutos da semana já estão na barra e no diário ao lado.
+      saved ? h("p", {class: "rd-continue-saved"}, icon("bookmark", 15), h("span", {text: plural(saved, "palavra guardada deste livro", "palavras guardadas deste livro")})) : null));
   const img = cover.querySelector("img");
   if (img) rdTintFrom(img, card); else card.style.setProperty("--rd-tint", cover.style.getPropertyValue("--cv-bg"));
   return card;
@@ -1123,7 +1119,7 @@ function wordCard(word, i, wk) {
   const meaning = occ ? occ.pt : entry && entry[2] ? entry[2] : "";
   return h("section", {class: "rd-word rd-word-simple"},
     h("div", {class: "rd-word-top"},
-      h("b", {class: "rd-word-form" + (occ && occ.gen ? " g-" + occ.gen : ""), lang: "de", text: word}),
+      h("b", {class: "rd-word-form" + (occ && occ.gen ? " g-" + occ.gen : "") + (word.length > 22 ? " xlong" : word.length > 16 ? " long" : ""), lang: "de", text: word}),
       h("div", {class: "rd-word-acts"},
         h("button", {class: "icon-btn", type: "button", title: "Ouvir a palavra", "aria-label": "Ouvir a palavra", onclick: () => speak(word)}, icon("volume", 18)),
         typeof saveWordButton === "function" ? saveWordButton(word, i, wk) : null)),
@@ -1258,12 +1254,15 @@ function renderDetail() {
     : h("p", {class: "rd-translation", text: note.pt})) : null;
   const caseNote = !full && typeof rdCaseNoteNode === "function" ? rdCaseNoteNode(i) : null;
   const [ra, rb] = chapterRange(reading.ch);
-  const runPos = h("span", {id: "rdRunPos", class: "rd-run-pos", text: "Cap. " + (reading.ch + 1) + (i >= ra && i <= rb ? " · Frase " + (i - ra + 1) + " de " + (rb - ra + 1) : "")});
+  const runPos = h("span", {id: "rdRunPos", class: "rd-run-pos", title: "Capítulo " + (reading.ch + 1), text: i >= ra && i <= rb ? "Frase " + (i - ra + 1) + " de " + (rb - ra + 1) : "Cap. " + (reading.ch + 1)});
+  // No PC, o “⋯” fica no alto do painel, e as quatro ações embaixo têm a mesma largura.
+  const moreActs = h("details", {class: "rd-acts-more"}, h("summary", {class: "icon-btn", title: "Mais ações", "aria-label": "Mais ações"}, "⋯"),
+    h("div", {class: "rd-acts-menu panel"}, copyBtn, typeof passageButton === "function" ? passageButton(i) : null)), moreUp = !rdPhone();
   fill(box, rdSheetHead(),
     full ? wordPart : null,
     // Um caderno de margem só: posição e ferramentas, a palavra, a tradução, a estrutura da frase e as ações numa linha.
     !full ? h("div", {class: "rd-card rd-card-main rd-margin"},
-      h("div", {class: "rd-margin-head"}, runPos, rdSentenceTools(i)),
+      h("div", {class: "rd-margin-head"}, runPos, rdSentenceTools(i), !full && moreUp ? moreActs : null),
       rdGuideNode(i),
       wordPart,
       h("section", {class: "rd-sentence"}, ptNode, rdShadowBox(i)),
@@ -1275,9 +1274,7 @@ function renderDetail() {
             topics.length ? h("div", {class: "rd-tip-topics"}, ...topics.slice(0, 2).map(id => h("button", {class: "rd-topic-link", type: "button", onclick: () => openGrammarDialog(id)},
               h("span", {text: GRAMMAR_BY_ID.get(id).title}), h("span", {class: "rd-topic-arrow", "aria-hidden": "true", text: "›"})))) : null))) : null,
       rdStudyBridgeNode(i),
-      h("div", {class: "row rd-acts rd-acts-line" + (imitate ? " has-imitate" : "")}, ...listen, imitate, toCard,
-        h("details", {class: "rd-acts-more"}, h("summary", {class: "icon-btn", title: "Mais ações", "aria-label": "Mais ações"}, "⋯"),
-          h("div", {class: "rd-acts-menu panel"}, copyBtn, typeof passageButton === "function" ? passageButton(i) : null)))) : null,
+      h("div", {class: "row rd-acts rd-acts-line" + (imitate ? " has-imitate" : "")}, ...listen, imitate, toCard, moreUp ? null : moreActs)) : null,
     !full ? null : h("section", {class: "rd-sentence"},
       h("p", {class: "rd-sent-de", lang: "de", text: s.text}),
       rdSkeletonFits(i) ? rdSentenceTools(i).querySelector(".rd-skel-btn") : null, rdGuideNode(i),

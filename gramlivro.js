@@ -26,12 +26,18 @@ const gb = {index: null, asked: false, track: null, data: null, i: 0, phase: "",
 function gbAvailable() { return !!window.satzDesktop; }
 /* Lê de novo se a última leitura tem mais de 1 minuto: enquanto o processamento roda, faixas novas vão aparecendo. */
 async function gbLoadIndex() {
-  if (!gbAvailable() || (gb.asked && Date.now() - (gb.loadedAt || 0) < 60000)) return gb.index;
+  if (!gbAvailable() || (gb.asked && Date.now() - (gb.loadedAt || 0) < 60000)) return gb.loading || gb.index;
   gb.asked = true;
   gb.loadedAt = Date.now();
-  try { const r = await fetch("gramlivro/indice"); gb.index = r.ok ? await r.json() : []; } catch (e) { gb.index = []; }
-  if (!Array.isArray(gb.index)) gb.index = [];
-  return gb.index;
+  // Quem pede durante a leitura espera a mesma lista (senão o tópico aberto nesse meio-tempo ficava sem os treinos).
+  gb.loading = (async () => {
+    let list = [];
+    try { const r = await fetch("gramlivro/indice"); if (r.ok) list = await r.json(); } catch (e) { /* sem a pasta do livro */ }
+    gb.index = Array.isArray(list) ? list : [];
+    gb.loading = null;
+    return gb.index;
+  })();
+  return gb.loading;
 }
 function gbTopicsOf(kapitel) { return GRAMLIVRO_TOPICS[kapitel] || []; }
 function gbTracksFor(topicId) { return (gb.index || []).filter(x => x.n > 0 && gbTopicsOf(x.kapitel).includes(topicId)); }
@@ -51,15 +57,20 @@ function gbExample(abertura) {
 
 /* Bloco na página do tópico: as faixas do livro deste tópico (carrega o índice na primeira vez). */
 function gbTopicBlock(topicId) {
-  const box = h("section", {class: "gb-block"});
+  const box = h("section", {class: "fx-sec gb-block"});
   const paint = () => {
     const list = gbTracksFor(topicId);
     if (!list.length) { box.hidden = true; return; }
     box.hidden = false;
-    fill(box, h("h3", {class: "titled"}, h("span", {text: "Treino falado com o livro"})),
-      h("p", {class: "muted small-text", text: "Grammatik aktiv: você vê em português o que dizer, ouve a pergunta e responde em alemão."}),
-      h("div", {class: "gb-tracks"}, ...list.map(x => h("button", {class: "gb-track", type: "button", onclick: () => gbOpen(x.id, {back: () => renderGrammarTopic(topicId)})},
-        icon("mic", 16), h("span", {text: gbLabel(x)})))));
+    // Um grupo por capítulo do livro; dentro dele, um botão por treino.
+    const caps = new Map();
+    for (const x of list) { const k = x.kapitel + "|" + (x.titulo || ""); if (!caps.has(k)) caps.set(k, []); caps.get(k).push(x); }
+    fill(box, h("h3", {text: "Treine falando"}),
+      h("p", {class: "muted small-text", text: "Você lê em português o que dizer, ouve a pergunta e responde em alemão."}),
+      ...[...caps.values()].map(xs => h("div", {class: "gb-cap"},
+        h("p", null, h("b", {lang: "de", text: xs[0].titulo || "Grammatik aktiv"}), h("span", {class: "muted small-text", text: "Grammatik aktiv, cap. " + xs[0].kapitel})),
+        h("div", {class: "gb-tracks"}, ...xs.map((x, k) => h("button", {class: "gb-track", type: "button", onclick: () => gbOpen(x.id, {back: () => renderGrammarTopic(topicId)})},
+          icon("mic", 16), h("span", null, "Treino " + (k + 1)), h("span", {class: "muted small-text", text: plural(x.n, "frase", "frases")})))))));
   };
   box.hidden = true;
   if (gb.index) paint(); else gbLoadIndex().then(paint);
