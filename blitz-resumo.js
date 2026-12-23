@@ -75,7 +75,9 @@ function blitzSummary(d, now = Date.now()) {
     reviews.push({id:row.id,m:row.m,mode:"blitz",text:w.de,skill:row.m==="Escrita"?"production":row.m,
       due:Date.parse(record.due),lastReviewed:Date.parse(record.last_review),stability:record.stability,again:!!row.again});
   }
-  return {prazo:{end:d.prefs.end,reserve:Number(d.prefs.reserve)||0},training:training.sort((a,b)=>b.at-a.at).slice(0,1500),evidence:evidence.sort((a,b)=>b.at-a.at).slice(0,1500),reviews,paused:!!(d.s?.q && d.s.i<d.s.q.length),today,days,modes:[...modes.values()],items:[...latest.values()].sort((a,b)=>b.at-a.at).slice(0,120),
+  // Correções das cenas de Berlim e do Der Professor (sem data nas mais antigas): só as últimas de cada conversa.
+  const falas=Object.values(d.campus?.threads||{}).flatMap(t=>Array.isArray(t)?t.slice(-8):[]).filter(e=>e&&e.user&&e.fix&&e.user!==e.fix).slice(-30).map(e=>({errado:String(e.user).slice(0,300),certo:String(e.fix).slice(0,300)}));
+  return {falas,prazo:{end:d.prefs.end,reserve:Number(d.prefs.reserve)||0},training:training.sort((a,b)=>b.at-a.at).slice(0,1500),evidence:evidence.sort((a,b)=>b.at-a.at).slice(0,1500),reviews,paused:!!(d.s?.q && d.s.i<d.s.q.length),today,days,modes:[...modes.values()],items:[...latest.values()].sort((a,b)=>b.at-a.at).slice(0,120),
     rest:!!r.rest, fatigue:last.length===6 && last.filter(e=>!e.ok).length>=4 && last.filter(e=>e.ms>10000).length>=3,
     remaining:index===undefined?0:Math.max(1,Math.ceil((r.targets?.[index]||5)-(r.elapsed?.[index]||0)/60)),
     day:r.done?.filter(Boolean).length||0, known:new Set(d.events.map(e=>e.id)).size,

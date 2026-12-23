@@ -77,9 +77,10 @@ function guiaErros(sessions, now = Date.now()) {
   for (const s of (sessions || []).slice().reverse()) {
     if (now - s.at > 14 * 864e5) break;
     for (const e of s.errors || []) {
-      const n = String(e.certo || "").split(/\s+/).filter(Boolean).length, k = convBare(e.certo || "");
-      if (e.tipo === "microfone" || n < 3 || n > 10 || seen.has(k)) continue;
-      seen.add(k); out.push({errado: e.errado, certo: e.certo});
+      // A frase inteira dele corrigida, quando o erro é só um pedaço.
+      const certo = e.frase && revAplica(e.frase, e.errado, e.certo) || e.certo || "", n = String(certo).split(/\s+/).filter(Boolean).length, k = convBare(certo);
+      if (e.tipo === "microfone" || !confVale(e) || n < 3 || n > 10 || seen.has(k)) continue;
+      seen.add(k); out.push({errado: e.errado, certo});
       if (out.length === 3) return out;
     }
   }
@@ -134,6 +135,7 @@ function guiaPrompt(topic) {
     "Reasons are ALWAYS in Portuguese, never in German, and never in parentheses. React to the sentence he has just said, not to an older one.",
     "If he speaks Portuguese or says he does not know a word: give him the German sentence he needs and let him say it.",
     "If he answers with one word, help him to make it a sentence.",
+    ...confAlunoLinhas(),
     "The lesson has four parts. Announce each new part only with the words \"Teil eins\", \"Teil zwei\", \"Teil drei\", \"Teil vier\". Never announce the same part twice.",
     `Teil eins (about 4 answers): easy warm-up questions about ${g.warm}.` + (g.erros.length ? " Then he says these sentences again, which he got wrong last time. Tell him the meaning in Portuguese and he says it in German: " + g.erros.map(e => `"${e.certo}" (he said "${e.errado}")`).join("; ") + "." : ""),
     "Teil zwei: the five sentences below, one at a time. Tell him the meaning in Portuguese and let HIM try first; only then say the correct sentence. After each one, ask a small question where he can use it.",

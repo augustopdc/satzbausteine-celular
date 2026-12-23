@@ -173,7 +173,10 @@ async function f432Finish() {
     j = parseLooseJson(r.text);
   } catch (e) { setStatus("Não consegui montar o retorno: " + cleanIpcError(e, "erro"), "error"); }
   if (token !== f432.token) return;
-  f432.feedback = {...convFeedback(j), dica: j ? convClean(j.dica) : ""};
+  const fb = convFeedback(j);
+  fb.errors = await confErros(fb.errors, e => ({frase: f432LineWith(e.errado)}));
+  if (token !== f432.token) return;
+  f432.feedback = {...fb, dica: j ? convClean(j.dica) : ""};
   const s = data.sessions[data.sessions.length - 1];
   if (s) { s.errors = f432.feedback.errors.length; saveProgress(); }
   f432RenderFeedback();

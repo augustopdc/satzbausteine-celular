@@ -176,10 +176,12 @@ async function fspFinish(mine) {
       {role: "user", content: convTranscript()}], {kind: "fsp", temperature: .1, maxTokens: 2400, schema: CONV_SUMMARY_SCHEMA});
     j = parseLooseJson(r.text);
   } catch (e) { setStatus("Não consegui avaliar: " + cleanIpcError(e, "erro"), "error"); }
+  const fb = convFeedback(j);
+  fb.errors = await confErros(fb.errors, e => ({frase: convLineWith(e.errado)}));
   conv.finished = true;
   $("convRoom").classList.add("finished");
   convSetBusy(false, "");
-  const fb = convFeedback(j), ev = fspEvaluation(caso, conv.turns);
+  const ev = fspEvaluation(caso, conv.turns);
   const words = mine.reduce((n, t) => n + t.de.split(/\s+/).filter(Boolean).length, 0), secs = Math.round((Date.now() - conv.startedAt) / 1000);
   const data = convData();
   data.sessions.push({at: Date.now(), topic: conv.topic.id, turns: mine.length, words, secs, errors: fb.errors, fsp: {found: ev.found, total: ev.total}});

@@ -91,7 +91,7 @@ function gramEscritaItems(t) {
     if (!inside.length) continue;
     let fixed = s;
     for (const [e, p] of inside.slice().sort((x, y) => y[1][0] - x[1][0])) fixed = fixed.slice(0, p[0] - a) + e.certo + fixed.slice(p[1] - a);
-    const topics = [...new Set(inside.flatMap(([e]) => gramErrTopics(e.trecho, e.certo, e.tipo)))].slice(0, 2);
+    const topics = [...new Set(inside.flatMap(([e]) => e.topico ? [e.topico] : gramErrTopics(e.trecho, e.certo, e.tipo)))].slice(0, 2);
     out.push({at: t.fb.at || t.at, src: "Escrita", errado: s, certo: fixed, explicacao: inside.map(([e]) => e.explicacao).filter(Boolean).join(" "), topics});
   }
   return out;
@@ -106,8 +106,8 @@ function gramMyErrors({history = false, since = 0} = {}) {
     seen.add(x.key);
     out.push(x);
   };
-  for (const s of ((p.conversa || {}).sessions || [])) if (!since || s.at >= since) for (const e of s.errors || []) if (e.tipo !== "microfone")
-    push({at: s.at, src: s.fsp ? "Anamnese" : "Conversa", errado: e.errado, certo: e.certo, explicacao: e.explicacao, topics: gramErrTopics(e.errado, e.certo)});
+  for (const s of ((p.conversa || {}).sessions || [])) if (!since || s.at >= since) for (const e of s.errors || []) if (e.tipo !== "microfone" && (typeof confVale !== "function" || confVale(e)))
+    push({at: s.at, src: s.fsp ? "Anamnese" : "Conversa", errado: e.errado, certo: e.certo, explicacao: e.explicacao, topics: e.topico ? [e.topico] : gramErrTopics(e.errado, e.certo)});
   for (const t of Object.values((p.escrita || {}).texts || {})) if (!t.deleted && (!since || (t.fb?.at || t.at) >= since)) gramEscritaItems(t).forEach(push);
   return out.sort((a, b) => b.at - a.at);
 }

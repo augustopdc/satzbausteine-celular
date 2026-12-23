@@ -146,7 +146,7 @@ async function gcCompare(t, pt, model, typed) {
   if (typeof convAvailable !== "function" || !convAvailable()) return {state: "fail"};
   try {
     const r = await window.satzDesktop.convChat([{role: "system", content: gcComparePrompt(t)},
-      {role: "user", content: "Portuguese: " + pt + "\nReference: " + model + "\nLuiz: " + typed}], {kind: "compare", temperature: .1, maxTokens: 400, schema: GC_COMPARE_SCHEMA});
+      {role: "user", content: "Portuguese: " + pt + "\nReference: " + model + "\nLuiz: " + typed}], {kind: "compare", temperature: .1, maxTokens: 400, schema: GC_COMPARE_SCHEMA, think: true, budget: 700});
     return gcCompareResult(typed, parseLooseJson(r.text));
   } catch (e) { if (typeof reportError === "function") reportError("gramatica", "comparar: " + e.message); return {state: "fail"}; }
 }

@@ -45,6 +45,7 @@ function sanitizeEscritaText(t) {
       erros: (Array.isArray(f.erros) ? f.erros : []).slice(0, 15).filter(e => e && e.trecho && e.certo).map(e => {
         const x = {trecho: escritaLine(e.trecho, 200), certo: escritaLine(e.certo, 200), tipo: ESCRITA_TIPOS[e.tipo] ? e.tipo : "palavra", explicacao: escritaLine(e.explicacao, 400)};
         if (["pedido", "feito"].includes(e.card)) x.card = e.card;
+        if (e.topico) x.topico = escritaLine(e.topico, 20);
         return x;
       }),
       estilo: (Array.isArray(f.estilo) ? f.estilo : []).slice(0, 3).filter(e => e && e.natural).map(e => ({disse: escritaLine(e.disse, 300), natural: escritaLine(e.natural, 300), explicacao: escritaLine(e.explicacao, 400)})),
@@ -228,6 +229,15 @@ function escritaSentenceWith(text, trecho) {
 
 // ---------- Fila no PC: corrige o que chegou do celular e cria os cartões pedidos lá ----------
 function escritaCanCorrect() { return typeof convAvailable === "function" && convAvailable(); }
+/* Cada erro apontado passa pela conferência (conferencia.js), com a frase inteira em que ele está. */
+async function escritaConfere(erros, text, natural = "") {
+  // O que a versão natural consertou sem apontar também entra na fila.
+  const frases = escritaSentences(text).filter(f => !erros.some(e => escritaLower(f).includes(escritaLower(e.trecho))));
+  erros = [...erros, ...revEsquecidos(frases, escritaSentences(natural), confNomes).map(({topico, ...e}) => ({...e, explicacao: "",
+    tipo: ["v2", "nebensatz"].includes(topico) ? "posicao" : topico === "trennbar" ? "separavel" : topico === "perfekt" ? "tempo" : "conjugacao"}))];
+  const list = await confErros(erros.map(e => ({...e, errado: e.trecho})), e => ({frase: escritaSentenceWith(text, e.trecho), escrita: true}));
+  return list.map(({errado, regra, conf, ...e}) => e);
+}
 async function escritaCorrect(id) {
   const t = escritaData().texts[id];
   if (!t || t.deleted || t.status !== "pendente" || escrita.busy.has(id)) return;
@@ -235,12 +245,14 @@ async function escritaCorrect(id) {
   escritaRefresh();
   try {
     const r = await window.satzDesktop.convChat([{role: "system", content: escritaPrompt(t)}, {role: "user", content: t.v1}],
-      {kind: "escrita", temperature: .2, maxTokens: 2400, schema: ESCRITA_SCHEMA});
+      {kind: "escrita", temperature: .2, maxTokens: 2400, schema: ESCRITA_SCHEMA, think: true, budget: 2000}); // sem pressa: raciocina antes
     const j = parseLooseJson(r.text);
     if (!j || !Array.isArray(j.erros)) throw new Error("A resposta da IA veio incompleta.");
+    const fb = escritaFeedback(j, t.v1);
+    fb.erros = await escritaConfere(fb.erros, t.v1, fb.natural);
     const fresh = escritaData().texts[id];
     if (!fresh || fresh.deleted || fresh.status !== "pendente") return;
-    fresh.fb = escritaFeedback(j, fresh.v1);
+    fresh.fb = fb;
     fresh.status = "corrigido";
     delete fresh.err; delete fresh.errAt;
     saveEscritaText(fresh);

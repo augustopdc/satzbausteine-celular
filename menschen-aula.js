@@ -459,7 +459,7 @@ function msRuleAskNode(l, p) {
     btn.disabled = true;
     draw();
     try {
-      const r = await window.satzDesktop.convChat(msRuleAskMessages(l, p, q, history), {kind: "turn", temperature: .2, maxTokens: 240});
+      const r = await window.satzDesktop.convChat(msRuleAskMessages(l, p, q, history), {kind: "turn", temperature: .2, maxTokens: 300, think: true, budget: 700}); // raciocina antes: explicação de regra não pode sair no impulso
       item.a = msRuleAskClean(r && r.text) || "Não consegui responder agora. Tente de novo.";
       if (!(r && r.text)) item.err = true;
     } catch (e) { item.a = "Não consegui responder agora (" + e.message + ")."; item.err = true; }

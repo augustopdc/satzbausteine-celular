@@ -9,7 +9,7 @@ const FOCO_PAST_DAYS = 30;   // erros das últimas conversas que contam para “
 const FOCO_ACTIVE_DAYS = 14; // depois disso a parceira para de cobrar
 const FOCO_DONE_HITS = 3;    // acertou 3 vezes (sem errar desde o último erro): ponto resolvido
 
-const focoReal = e => e && e.certo && e.tipo !== "microfone" && convBare(e.certo) !== convBare(e.errado);
+const focoReal = e => e && e.certo && (typeof confVale !== "function" || confVale(e)) && e.tipo !== "microfone" && convBare(e.certo) !== convBare(e.errado);
 /* Chave de um erro: o tópico de gramática (por regra, gramErrTopics) ou, sem tópico, a forma certa. */
 function focoKey(e) { const t = convErrTopic(e); return t ? "t:" + t : "f:" + convBare(e.certo); }
 /* Escolhe o ponto entre os erros desta conversa: o que mais se repete (aqui e nas conversas dos últimos 30 dias);

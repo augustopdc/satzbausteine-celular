@@ -58,7 +58,8 @@ function sanitizeConversa(src) {
       errors: (Array.isArray(s.errors) ? s.errors : []).filter(e => e && e.certo).slice(0, 8).map(e => {
         const o = {errado: str(e.errado, 300), certo: str(e.certo, 300), explicacao: str(e.explicacao, 500)};
         if (CONV_TIPOS.includes(e.tipo)) o.tipo = e.tipo;
-        for (const k of ["regra", "molde", "exemplo", "exemplo_pt"]) if (e[k]) o[k] = str(e[k], 300);
+        for (const k of ["regra", "molde", "exemplo", "exemplo_pt", "topico", "frase"]) if (e[k]) o[k] = str(e[k], 300);
+        if (e.conf === 0 || e.conf === 1) o.conf = e.conf; // conferência (conferencia.js)
         return o;
       }),
       // Anamnese da FSP: quantos fatos do caso foram descobertos.
@@ -241,6 +242,7 @@ function convSystemPrompt({name, level, topic, known, mood = null, live = false,
   if (topic.phone) lines.push("This conversation happens on the phone: you cannot see Luiz. Sound like a real phone call (a short greeting with your name or the name of the place).");
   if (topic.mission && typeof missionPromptLines === "function") lines.push(...missionPromptLines(topic));
   if (typeof focoPromptLines === "function") lines.push(...focoPromptLines());
+  if (typeof confAlunoLinhas === "function" && !topic.krimi) lines.push(...confAlunoLinhas());
   if (topic.lesson && typeof msFechoPromptLines === "function") lines.push(...msFechoPromptLines(topic));
   if (topic.book && persona && typeof pessoaBookLines === "function") lines.push(...pessoaBookLines(topic.persona, topic.book));
   else if (topic.book) lines.push(`Luiz is reading the German book "${topic.book.title}" and has just read the chapter "${topic.book.chapter}". Talk with him about it: ask simple questions about what happens, the characters, what he thinks and feels about it and what he would do, one question at a time. If he does not remember, help with a small hint. Chapter text, for reference only (do not read it out or quote long parts):`,
@@ -274,7 +276,7 @@ function convSystemPrompt({name, level, topic, known, mood = null, live = false,
   if (known && known.length >= 5) lines.push("Luiz already knows these sentences. Prefer their words and structures:", ...known.map(s => "- " + s));
   return lines.join("\n");
 }
-/* O processo principal corta cada mensagem em 6000 caracteres: em conversas longas, fica o final (o mais recente). */
+/* O processo principal corta cada mensagem em 6000 caracteres (9000 nas instruções): em conversas longas, fica o final (o mais recente). */
 function convTranscript(max = 5800) {
   // Na aula com a professora, as perguntas dele em português não entram no resumo dos erros de alemão.
   const lines = conv.turns.filter(t => !(t.who === "me" && typeof profSkipCheck === "function" && profSkipCheck(t))).map(t => (t.who === "me" ? "Luiz: " : "Partner: ") + t.de), out = [];
@@ -385,6 +387,7 @@ function convFeedback(j) {
 }
 /* Tópico da Gramática ligado ao erro, pela mesma regra dos “Seus erros” (gramatica-erros.js); microfone e vocabulário ficam sem. */
 function convErrTopic(e) {
+  if (e && e.topico && typeof GRAMMAR_BY_ID !== "undefined" && GRAMMAR_BY_ID.has(e.topico)) return e.topico;
   if (!e || e.tipo === "microfone" || e.tipo === "vocabulario" || typeof gramErrTopics !== "function" || typeof GRAMMAR_BY_ID === "undefined") return null;
   return gramErrTopics(e.errado, e.certo).find(id => GRAMMAR_BY_ID.has(id)) || null;
 }
@@ -529,7 +532,12 @@ function convCheckPrompt(level, cefr = convLevel()) {
 function convCheckResult(said, j, level) {
   if (!j) return {state: "fail", errors: [], style: [], fixed: ""};
   const {errors, style} = convFeedback(j);
-  const fixed = convClean(j.corrigida), changed = errors.length && fixed && convBare(fixed) !== convBare(said);
+  const antes = errors.length;
+  // Correção que a regra já reprova (gaguejo, palavra inventada, habe … gegangen) nem entra.
+  if (typeof revFiltro === "function") for (let k = errors.length - 1; k >= 0; k--) if (errors[k].tipo !== "microfone" && revFiltro(revAplica(said, errors[k].errado, errors[k].certo) ? said : errors[k].errado, revAplica(said, errors[k].errado, errors[k].certo) || errors[k].certo)) errors.splice(k, 1);
+  let fixed = convClean(j.corrigida);
+  if (errors.length < antes) { fixed = said; for (const e of errors) if (e.tipo !== "microfone") fixed = revAplica(fixed, e.errado, e.certo) || fixed; }
+  const changed = errors.length && fixed && convBare(fixed) !== convBare(said);
   // Dica de estilo que só repete a frase corrigida (o Gemma faz isso às vezes) não é dica.
   const st = level === "rigido" ? style.filter(s => convBare(s.natural) !== convBare(fixed)) : [];
   // “ouvido” só vale se a palavra está mesmo na fala; “sentido” só se diz outra coisa.
@@ -562,13 +570,11 @@ function convCheckEarly(partial) {
     return typeof j.ouvido === "string" && typeof j.sentido === "string" && Array.isArray(j.erros) ? {ouvido: j.ouvido, sentido: j.sentido, erros: j.erros, estilo: [], corrigida: ""} : null;
   } catch (e) { return null; }
 }
-/* onEarly (correção de tutor): chamado uma vez, assim que dá para decidir o movimento, antes de a correção acabar. */
-async function convCheckTurn(turn, bubble, onEarly = null) {
-  const level = convCheckLevel(), token = conv.token;
-  if (conv.topic?.impro || level === "off" || !convAvailable() || turn.de === CONV_HUH || turn.de === CONV_HUH_SIE || (typeof profSkipCheck === "function" && profSkipCheck(turn))) return;
-  const k = conv.turns.indexOf(turn), prev = conv.turns.slice(0, Math.max(0, k)).reverse().find(t => t.who === "partner");
-  turn.check = {state: "checking", errors: [], style: [], fixed: ""};
-  convCheckMark(turn, bubble);
+/* Pede a correção de uma fala e passa pela conferência (conferencia.js). Sem tela. onEarly: chamado uma vez, assim que dá
+   para decidir o movimento do tutor, antes de a correção acabar. */
+async function convCheckRun(turn, turns = conv.turns, onEarly = null, level = convCheckLevel()) {
+  if (level === "off") level = "equilibrado";
+  const k = turns.indexOf(turn), prev = turns.slice(0, Math.max(0, k)).reverse().find(t => t.who === "partner"), token = conv.token;
   let j = null;
   const messages = [{role: "system", content: convCheckPrompt(level)}, {role: "user", content: (prev ? "Partner: " + prev.de + "\n" : "") + "Luiz: " + turn.de}];
   const opts = {kind: "check", temperature: .1, maxTokens: 500, schema: CONV_CHECK_SCHEMA};
@@ -590,10 +596,21 @@ async function convCheckTurn(turn, bubble, onEarly = null) {
   } catch (e) { reportError("conversa", "correção da fala: " + e.message); }
   if (id) convStreams.delete(id);
   if (token !== conv.token) return;
-  turn.check = convCheckResult(turn.de, j, level);
-  convCheckMark(turn, bubble);
-  if (typeof focoObserve === "function") focoObserve(turn);
-  if (conv.topic && (conv.topic.teacher || conv.topic.guia) && typeof missionRender === "function") missionRender(); // placar da professora
+  const check = await confCheck(turn.de, prev ? prev.de : "", convCheckResult(turn.de, j, level));
+  if (token === conv.token) turn.check = check;
+}
+function convCheckTurn(turn, bubble, onEarly = null) {
+  return turn.checkP = (async () => {
+    const token = conv.token;
+    if (conv.topic?.impro || convCheckLevel() === "off" || !convAvailable() || turn.de === CONV_HUH || turn.de === CONV_HUH_SIE || (typeof profSkipCheck === "function" && profSkipCheck(turn))) return;
+    turn.check = {state: "checking", errors: [], style: [], fixed: ""};
+    convCheckMark(turn, bubble);
+    await convCheckRun(turn, conv.turns, onEarly);
+    if (token !== conv.token) return;
+    convCheckMark(turn, bubble);
+    if (typeof focoObserve === "function") focoObserve(turn);
+    if (conv.topic && (conv.topic.teacher || conv.topic.guia) && typeof missionRender === "function") missionRender(); // placar da professora
+  })();
 }
 /* ---------- Correção de tutor (06/11/2026; proposta em _dev/.cache/conversa-tutor) ----------
    A correção da fala roda ANTES da resposta e o app escolhe, por regra, UM movimento; a parceira só recebe uma nota
@@ -1760,18 +1777,21 @@ async function convFinish() {
   if (conv.topic.patient && typeof fspFinish === "function") return fspFinish(mine);
   if (conv.topic.krimi && typeof krimiBeforeFinish === "function") krimiBeforeFinish();
   const mineAll = conv.turns.filter(t => t.who === "me"), finishToken = conv.token;
-  convSetBusy(true, "Preparando o resumo dos seus erros…");
-  let j = null;
+  convSetBusy(true, "Conferindo as suas falas…");
+  // O resumo sai das correções já conferidas de cada fala (conferencia.js); a IA só escreve o elogio e o próximo passo.
+  let j = null, errors = [];
   try {
-    const r = await window.satzDesktop.convChat([{role: "system", content: convSummaryPrompt(convLevel())},
-      {role: "user", content: convTranscript()}], {kind: "summary", temperature: .2, maxTokens: 2400, schema: CONV_SUMMARY_NEXT_SCHEMA});
-    j = parseLooseJson(r.text);
+    const falas = await confFalas(conv.turns, n => { if (finishToken === conv.token && n > 1) convSetBusy(true, "Conferindo as suas falas… faltam " + n); });
+    if (finishToken !== conv.token) return;
+    errors = confErrosDaConversa(falas);
+    if (falas.length) { convSetBusy(true, "Preparando o resumo…"); j = await confFim(falas, errors); }
+    else j = {};
   } catch (e) { setStatus("Não consegui montar o resumo: " + cleanIpcError(e, "erro"), "error"); }
   if (finishToken !== conv.token) return;
   conv.finished = true;
   $("convRoom").classList.add("finished");
   convSetBusy(false, "");
-  const {errors, style, frases, elogio, proximo} = convFeedback(j);
+  const {style, frases, elogio, proximo} = convFeedback(j);
   // O ponto: resultado do que estava sendo cobrado e o novo ponto (antes de guardar esta sessão, para contar só as anteriores).
   const focoLast = !conv.topic.impro && typeof focoSettle === "function" ? focoSettle() : null;
   const foco = typeof focoSet === "function" ? focoSet(errors, convData().sessions) || focoActive() : null;
@@ -1784,6 +1804,7 @@ async function convFinish() {
   progress.days[dateKey()] = Number(progress.days[dateKey()] || 0) + 1;
   saveProgress();
   renderConvSummary({errors, style, frases, elogio, proximo, words, turns: mineAll.length, secs, ok: !!j, foco, focoLast});
+  if (convAvailable()) setTimeout(() => confAntigos().catch(e => reportError("conferencia", e.message)), 4000);
   // Pessoas: a temporada avança (com 4 falas ou mais) ou vem outra novidade, e ela pode lembrar do que você contou (se você confirmar).
   // No clube do livro a temporada não anda (o assunto foi o capítulo).
   if (conv.topic.persona && typeof pessoaAfterSession === "function") {
